@@ -1,0 +1,21 @@
+# Merge into /opt/builtwhys/docker-compose.production.yml (service name: studio-worker).
+services:
+  studio-worker:
+    build: ./studio_pkg
+    image: builtwhys-studio:1
+    restart: unless-stopped
+    env_file: .env.automation          # ANTHROPIC_API_KEY, YOUTUBE_API_KEY, ... (never print values)
+    environment:
+      BW_STUDIO_DIR: /data/storage/studio
+      BW_JOBS_DIR: /data/storage/studio/jobs
+      BW_USAGE_LOG: /data/storage/studio/api_usage.jsonl
+      BW_DAILY_USD_CAP: "1.00"
+      BW_READY_TARGET: "4"
+      BW_VOICE: am_michael              # change after the voice test
+    volumes:
+      - /opt/builtwhys/storage:/data/storage
+    cpus: "3.0"                        # one core always left for Roomora / Takosware / Repair Town
+    mem_limit: 4g
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

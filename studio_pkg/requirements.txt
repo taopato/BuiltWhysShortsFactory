@@ -1,0 +1,7 @@
+numpy>=2.0
+pillow>=11.0
+anthropic>=0.40
+# Voice (Kokoro, Apache-2.0). CPU torch comes from the extra index in the Dockerfile.
+kokoro>=0.9.4
+soundfile>=0.12
+torch

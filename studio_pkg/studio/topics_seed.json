@@ -1,0 +1,14 @@
+[
+ {"topic": "Why are airplane windows round?", "format": "why", "state": "pending"},
+ {"topic": "Why is there a tiny hole in airplane windows?", "format": "why", "state": "pending"},
+ {"topic": "How does a toilet flush work without any electricity?", "format": "inside", "state": "pending"},
+ {"topic": "How does a zipper lock its teeth together?", "format": "inside", "state": "pending"},
+ {"topic": "Why do bridges have gaps in the road (expansion joints)?", "format": "without", "state": "pending"},
+ {"topic": "How does a car's differential let wheels spin at different speeds?", "format": "inside", "state": "pending"},
+ {"topic": "Why don't birds get shocked on power lines?", "format": "why", "state": "pending"},
+ {"topic": "How does a refrigerator push heat out of the box?", "format": "inside", "state": "pending"},
+ {"topic": "Why are manhole covers round?", "format": "why", "state": "pending"},
+ {"topic": "How does a pin tumbler door lock decide which key works?", "format": "inside", "state": "pending"},
+ {"topic": "What would happen to a skyscraper without a tuned mass damper?", "format": "without", "state": "pending"},
+ {"topic": "How does a parachute slow you down?", "format": "inside", "state": "pending"}
+]
