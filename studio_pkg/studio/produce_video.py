@@ -11,11 +11,12 @@ Env (see claude_api.py too):
   BW_VOICE         default am_michael
 Steps are idempotent: re-running a job skips steps whose output already exists.
 """
-import argparse, datetime, json, os, re, subprocess, sys, time, traceback, urllib.request
+import argparse, datetime, json, os, re, subprocess, sys, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import claude_api as C  # noqa: E402
+import sandbox  # noqa: E402
 
 JOBS = os.environ.get("BW_JOBS_DIR", "/opt/builtwhys/storage/studio/jobs")
 KPY = os.environ.get("BW_KOKORO_PY", "/opt/builtwhys-tools/kokoro-venv/bin/python")
@@ -35,8 +36,7 @@ def status(job, state, **kw):
 
 def fetch_text(url, limit=6000):
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 BuiltWhysFactCheck"})
-        html = urllib.request.urlopen(req, timeout=15).read().decode("utf-8", "ignore")
+        html = sandbox.fetch_public(url, {"User-Agent": "Mozilla/5.0 BuiltWhysFactCheck"}).decode("utf-8", "ignore")
         txt = re.sub(r"<script.*?</script>|<style.*?</style>", " ", html, flags=re.S)
         txt = re.sub(r"<[^>]+>", " ", txt)
         return re.sub(r"\s+", " ", txt)[:limit]
@@ -87,10 +87,7 @@ def step_timeline(job):
 
 
 def run_stills(job, scene):
-    env = dict(os.environ, BW_TIMELINE=os.path.join(job, "timeline.json"))
-    r = subprocess.run([PY, os.path.join(HERE, "run_scene.py"), scene, "--out", job, "--stills", "auto"],
-                       capture_output=True, text=True, env=env, timeout=600)
-    return r.returncode == 0, (r.stdout + r.stderr)[-4000:]
+    return sandbox.run_scene(job, scene, stills=True, timeout=600)
 
 
 def narration_at(tl, t):
@@ -108,13 +105,13 @@ def step_scene(job, sc, tl):
                            f"you must use Story.from_timeline instead)\n{open(e).read()}" for e in EXAMPLES)
     system = C.prompt("scene_author.md") + "\n\n" + examples
     ask = f"SCRIPT:\n{json.dumps(sc, indent=1)}\n\nTIMELINE:\n{json.dumps(tl, indent=1)}\n\nWrite the module."
-    code = C.strip_code(C.call(system, ask, max_tokens=16000, job=job, step="scene"))
+    code = C.strip_code(C.call(system, ask, max_tokens=32000, job=job, step="scene"))
     for fix in range(6):
         open(scene, "w").write(code)
         ok, log = run_stills(job, scene)
         if not ok:
             code = C.strip_code(C.call(system, f"{ask}\n\nYOUR MODULE:\n{code}\n\nIT CRASHED:\n{log}\n"
-                                                f"Return the full corrected module.", max_tokens=16000,
+                                                f"Return the full corrected module.", max_tokens=32000,
                                        job=job, step="scene_fix"))
             continue
         sd = os.path.join(job, "stills")
@@ -123,7 +120,7 @@ def step_scene(job, sc, tl):
             t = float(f[1:-4])
             content.append({"type": "text", "text": f"t={t:.2f}s  narration: \"{narration_at(tl, t)}\""})
             content.append(C.image_block(os.path.join(sd, f)))
-        qa = C.parse_json(C.call(C.prompt("qa_vision.md"), content, max_tokens=3000, job=job, step="qa"))
+        qa = C.parse_json(C.call(C.prompt("qa_vision.md"), content, max_tokens=12000, job=job, step="qa"))
         json.dump(qa, open(os.path.join(job, "qa.json"), "w"), indent=2)
         if qa.get("pass"):
             return scene
@@ -131,7 +128,7 @@ def step_scene(job, sc, tl):
             break
         code = C.strip_code(C.call(system, f"{ask}\n\nYOUR MODULE:\n{code}\n\nVISUAL QA FOUND:\n"
                                             f"{json.dumps(qa['issues'])}\nReturn the full corrected module.",
-                                   max_tokens=16000, job=job, step="scene_fix"))
+                                   max_tokens=32000, job=job, step="scene_fix"))
         for f in os.listdir(os.path.join(job, "stills")):
             os.remove(os.path.join(job, "stills", f))
     return None
@@ -141,9 +138,9 @@ def step_render(job, scene):
     final = os.path.join(job, "final.mp4")
     if os.path.exists(final):
         return final
-    env = dict(os.environ, BW_TIMELINE=os.path.join(job, "timeline.json"))
-    subprocess.run(["nice", "-n", "19", PY, os.path.join(HERE, "run_scene.py"), scene, "--out", job],
-                   check=True, env=env)
+    ok, log = sandbox.run_scene(job, scene)
+    if not ok:
+        raise RuntimeError(f"render failed: {log[-1500:]}")
     subprocess.run([PY, os.path.join(HERE, "voice_mix.py"), "--video", os.path.join(job, "video_sfx.mp4"),
                     "--narration", os.path.join(job, "narration.json"), "--lines", os.path.join(job, "lines"),
                     "--out", final], check=True)
@@ -192,7 +189,7 @@ def main():
         if problems:
             status(job, "needs_human", reason=", ".join(problems))
             return
-        meta = C.parse_json(C.call(C.prompt("metadata.md"), json.dumps(sc), model=C.LIGHT, max_tokens=1500,
+        meta = C.parse_json(C.call(C.prompt("metadata.md"), json.dumps(sc), model=C.LIGHT, max_tokens=4000,
                                    job=job, step="metadata"))
         json.dump(meta, open(os.path.join(job, "metadata.json"), "w"), indent=2)
         cost = sum(json.loads(l)["usd"] for l in open(C.LOG) if json.loads(l).get("job") == job)

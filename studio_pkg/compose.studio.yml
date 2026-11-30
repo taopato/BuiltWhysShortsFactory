@@ -4,7 +4,11 @@ services:
     build: ./studio_pkg
     image: builtwhys-studio:1
     restart: unless-stopped
-    env_file: .env.automation          # ANTHROPIC_API_KEY, YOUTUBE_API_KEY, ... (never print values)
+    # Only ANTHROPIC_API_KEY and YOUTUBE_API_KEY. Never give this service .env.automation:
+    # it runs model-written code and must not hold the publishing/OAuth/Telegram secrets.
+    env_file: .env.studio
+    security_opt: ["no-new-privileges:true"]
+    networks: [studio-net]             # kept off builtwhys_default (shared with other projects)
     environment:
       BW_STUDIO_DIR: /data/storage/studio
       BW_JOBS_DIR: /data/storage/studio/jobs
@@ -14,10 +18,13 @@ services:
       BW_VOICE: am_michael              # chosen by the owner after the voice test
       BW_KOKORO_MODEL: /models
     volumes:
-      - /opt/builtwhys/storage:/data/storage
+      - /opt/builtwhys/storage/studio:/data/storage/studio   # not the whole storage (approval DB, backups)
       - /opt/builtwhys-tools/kokoro-model:/models:ro
     cpus: "3.0"                        # one core always left for Roomora / Takosware / Repair Town
     mem_limit: 4g
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "3"}
+
+networks:
+  studio-net: {}

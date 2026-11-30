@@ -4,6 +4,7 @@ Env:
   ANTHROPIC_API_KEY        separate key for the server (set a monthly spend limit in the Console too)
   BW_MODEL_AUTHOR          default claude-sonnet-5-5  (scripts, scene code, vision QA)
   BW_MODEL_LIGHT           default claude-haiku-5-5   (metadata, topic shortlists)
+  BW_EFFORT                default medium  (thinking depth of the author model; thinking counts toward max_tokens)
   BW_DAILY_USD_CAP         default 1.50  -> calls stop for the day when reached (pipeline waits, never fails)
   BW_USAGE_LOG             default /opt/builtwhys/storage/studio/api_usage.jsonl
 """
@@ -16,6 +17,7 @@ PRICES = {  # USD per million tokens: input, output, cache_read  (platform.claud
 }
 AUTHOR = os.environ.get("BW_MODEL_AUTHOR", "claude-sonnet-5-5")
 LIGHT = os.environ.get("BW_MODEL_LIGHT", "claude-haiku-5-5")
+EFFORT = os.environ.get("BW_EFFORT", "medium")
 CAP = float(os.environ.get("BW_DAILY_USD_CAP", "1.50"))
 LOG = os.environ.get("BW_USAGE_LOG", "/opt/builtwhys/storage/studio/api_usage.jsonl")
 PROMPTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "prompts")
@@ -59,7 +61,7 @@ def _log(model, usage, job, step):
     return usd
 
 
-def call(system, content, model=None, max_tokens=8000, job="-", step="-", cache_system=True):
+def call(system, content, model=None, max_tokens=16000, job="-", step="-", cache_system=True):
     """content: str or list of content blocks. Returns text."""
     import anthropic  # pip install anthropic
     if spent_today() >= CAP:
@@ -73,9 +75,14 @@ def call(system, content, model=None, max_tokens=8000, job="-", step="-", cache_
         content = [{"type": "text", "text": content}]
     for attempt in range(4):
         try:
-            r = client.messages.create(model=model, max_tokens=max_tokens, system=sys_blocks,
-                                       messages=[{"role": "user", "content": content}])
-            _log(model, r.usage, job, step)
+            # streamed: long thinking + code output would otherwise run into HTTP timeouts
+            with client.messages.stream(model=model, max_tokens=max_tokens, system=sys_blocks,
+                                        output_config={"effort": "low" if model == LIGHT else EFFORT},
+                                        messages=[{"role": "user", "content": content}]) as stream:
+                r = stream.get_final_message()
+            _log(model, r.usage, job, step)  # cost is logged even when the answer is unusable
+            if r.stop_reason in ("max_tokens", "refusal"):
+                raise RuntimeError(f"Claude API step '{step}' ended with stop_reason={r.stop_reason}")
             return "".join(b.text for b in r.content if getattr(b, "type", "") == "text")
         except anthropic.RateLimitError:
             time.sleep(20 * (attempt + 1))
