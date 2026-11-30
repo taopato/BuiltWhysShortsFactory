@@ -88,7 +88,7 @@ def dim_label(dr, x0, x1, y, txt, col=DIM):
 def _shade():
     a = np.zeros((H, W), np.float32)
     y = np.arange(H)[:, None]
-    a += np.clip((430 - y) / 430, 0, 1) * 0.88
+    a += np.clip((510 - y) / 90, 0, 1) * 0.97
     a += np.clip((y - 1380) / 300, 0, 1) * 0.85
     arr = np.zeros((H, W, 4), np.uint8)
     arr[..., 0], arr[..., 1], arr[..., 2] = 8, 14, 30
@@ -186,8 +186,9 @@ class Story:
                     d.text((x, y), piece, font=f, fill=A(c, a))
                     x += d.textlength(piece, font=f)
         # subtitles (karaoke)
-        for (s0, s1, txt) in self.lines:
-            if not (s0 - 0.05 <= t <= s1 + 0.3):
+        for li, (s0, s1, txt) in enumerate(self.lines):
+            nxt = self.lines[li + 1][0] if li + 1 < len(self.lines) else 1e9
+            if not (s0 <= t < min(s1 + 0.3, nxt)):
                 continue
             import re
             sents = [x for x in re.split(r'(?<=[.?!])\s+', txt) if x]
@@ -196,8 +197,8 @@ class Story:
             for si, sx in enumerate(sents):
                 en = s0 + (s1 - s0) * sum(len(y) for y in sents[:si + 1]) / tot
                 last = si == len(sents) - 1
-                if st - 0.05 <= t < (en if not last else s1 + 0.3):
-                    a = clamp01((t - st) / 0.15) * (clamp01((s1 + 0.3 - t) / 0.2) if last else 1) * fin
+                if st <= t < (en if not last else min(s1 + 0.3, nxt)):
+                    a = clamp01((t - st) / 0.15) * (clamp01((min(s1 + 0.3, nxt) - t) / 0.2) if last else 1) * fin
                     self._karaoke(d, sx, st, en, t, a)
                 st = en
         # closer

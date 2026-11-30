@@ -11,7 +11,7 @@ services:
       BW_USAGE_LOG: /data/storage/studio/api_usage.jsonl
       BW_DAILY_USD_CAP: "1.00"
       BW_READY_TARGET: "4"
-      BW_VOICE: am_michael              # change after the voice test
+      BW_VOICE: am_michael              # chosen by the owner after the voice test
       BW_KOKORO_MODEL: /models
     volumes:
       - /opt/builtwhys/storage:/data/storage

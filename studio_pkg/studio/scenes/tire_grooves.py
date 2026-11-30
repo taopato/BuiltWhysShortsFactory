@@ -168,8 +168,6 @@ def scene_wedge(dr, t):
     rot = d / R if t < 27 else (dist(27) / R + (d - dist(27)) / R * 0.35)
     side_tire(dr, 540, cy, R, rot, grooves=0, col=mix(LINE, BAD, seg(t, 26.3, 27.0) * fade_in_out(t, 26, 34.6, 0.3)))
     spray(dr, 540 - R * 0.4, roady - 10, t, int(20 + 40 * sp), 0.5 + 0.5 * sp)
-    if t < 25.9:
-        dr.text(540, 520, "SMOOTH TIRE · WET ROAD", 26, DIM)
 
 
 def grip_val(t):

@@ -76,9 +76,16 @@ def main():
     tmpwav = a.out + ".mix.f32"
     mix.astype(np.float32).tofile(tmpwav)
     tmp = a.out + ".tmp.mp4"
+    # two-pass loudnorm: measure, then apply with measured values (lands within ~0.5 LU of -14)
+    meas = subprocess.run(["ffmpeg", "-hide_banner", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", tmpwav,
+                           "-af", "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"],
+                          capture_output=True, text=True).stderr
+    m = json.loads(meas[meas.rfind("{"):meas.rfind("}") + 1])
+    ln = (f"loudnorm=I=-14:TP=-1.5:LRA=11:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
+          f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", a.video, "-f", "f32le", "-ar", str(SR), "-ac", "1",
                     "-i", tmpwav, "-map", "0:v", "-map", "1:a", "-c:v", "copy",
-                    "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", "-c:a", "aac", "-b:a", "192k",
+                    "-af", ln, "-ar", "48000", "-c:a", "aac", "-b:a", "192k",
                     "-shortest", tmp], check=True)
     os.remove(tmpwav)
     os.replace(tmp, a.out)
