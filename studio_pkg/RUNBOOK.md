@@ -53,6 +53,50 @@ Sunucuda ilk kez denenecek: tts_kokoro (sunucudaki Kokoro kurulumuna uyarla), cl
 8. **Kanal temizliği (kullanıcı kararı):** @BuiltWhys'teki 34 eski videoyu mevcut OAuth ile `private` yap
    (videos.update). Listeyi göster, onay al. Yeni formatın 10. videosu yayınlanınca kalıcı silme ayrıca sorulacak.
 
+## Aşama 0.5 — Sunucu temizliği ve bakım (kullanıcı isteği)
+
+### Temizlik: sadece BuiltWhys/YouTube ile ilgili, artık kullanılmayan şeyler
+Önce envanter çıkar ve kullanıcıya tablo halinde göster: öğe, boyut, hangi projeye ait, neden gereksiz.
+Bir öğenin sahibi belirsizse SİLME, "belirsiz" diye listele.
+- KORU (asla dokunma): Roomora, Repair Town, Takosware'e ait her konteyner, imaj, volume, ağ, klasör, veritabanı,
+  Caddy/Nginx yapılandırmasının onlara ait kısımları; `/opt/builtwhys/.env.automation`; approval_queue.sqlite3 ve
+  yedekleri; drive-archive/backup çıktıları; `/opt/builtwhys-tools/kokoro-*` (Aşama 1 bitene kadar).
+- SİLİNEBİLİR ADAYLAR (onayla): eski stok-klip üreticisinin önbellek/indirilmiş klipleri (Pexels/Pixabay),
+  eski render çıktıları ve ara dosyalar, arşivlenen eski kuyruğun video dosyaları, Ollama modelleri ve imajı
+  (Aşama 0.6'da servis kaldırıldıktan sonra), BuiltWhys'in eski/etiketsiz Docker imajları ve build cache'i,
+  `/opt/builtwhys/storage/3d-pilots` (termostat pilotu; kullanıcıya ayrıca sor, kopya bilgisayarına alınabilir),
+  Blender (`/opt/builtwhys-tools/blender-*`, yeni stil 3D kullanmıyor; kullanıcıya ayrıca sor).
+- Silmeden önce: toplam kazanılacak alanı göster, onay al, sil, önce/sonra `df -h /` raporla.
+- `docker system prune` / `docker image prune -a` gibi genel komutlar YASAK (başka projelerin imajlarını da siler).
+  Sadece tek tek, adı/ID'si listelenmiş BuiltWhys öğeleri.
+
+### Loglama
+- Tüm BuiltWhys servislerine compose'da `logging: json-file, max-size 10m, max-file 3` (diğer projelerin
+  compose dosyalarına dokunma; onlar için sadece öneri raporla).
+- Docker daemon varsayılanı (`/etc/docker/daemon.json` log-opts) değişikliği tüm konteynerleri etkiler ve Docker
+  yeniden başlatma ister -> sadece öner, kullanıcı açıkça isterse yap.
+- Uygulama logları: studio ve worker'lar stdout'a tek satır JSON (ts, service, job, step, level, msg) yazsın;
+  token/anahtar maskeleme filtresi ortak yardımcıda olsun.
+- journald: `SystemMaxUse=500M` (onayla).
+- `/opt/builtwhys/logs/` altında haftalık özet: hata sayıları, üretilen/yayınlanan video sayısı, API harcaması, disk.
+
+### İzleme ve uyarılar
+- health-monitor genişlet: disk > %85, RAM swap > 2 GB, studio heartbeat 30 dk'dan eski, art arda 3 başarısız iş,
+  günlük API tavanına ulaşma -> Control Center'da uyarı + kullanıcıya bildirim.
+- Her BuiltWhys servisine Docker healthcheck.
+
+### Yedekleme
+- approval_queue.sqlite3 ve studio/ meta verileri (video dosyaları hariç) günlük yedek, 14 gün sakla, Drive'a da kopya.
+  Yedeklerde token olmadığını doğrula.
+
+### Güvenlik (her biri ayrı onayla, mevcut SSH oturumunu kapatmadan test et)
+- Güvenlik güncellemeleri: `unattended-upgrades` sadece security kaynakları.
+- Güvenlik duvarı: mevcut açık portları ve hangi projeye ait olduklarını listele; UFW kuralını ancak tüm projelerin
+  portları doğrulandıktan sonra öner (22, 80, 443 + listelenenler). Yanlış kural Roomora'yı kapatabilir.
+- SSH: anahtarla girişin çalıştığını doğrulamadan parola girişini kapatma; fail2ban öner.
+- Bu adımların hiçbiri Roomora/Takosware'in çalışmasını kesmemeli: her değişiklikten sonra onların sağlık
+  kontrolünü (HTTP 200) yap ve raporla.
+
 ## Aşama 1 — İmaj ve duman testi
 1. `docker build -t builtwhys-studio:1 /opt/builtwhys/studio_pkg` (nice ile; diğer konteynerleri izle).
 2. Kokoro: önce `automation/pilots_3d/thermostat_audio_kokoro.py`'nin Kokoro'yu nasıl yüklediğine bak.
