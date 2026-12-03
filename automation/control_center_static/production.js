@@ -1,40 +1,120 @@
+// Studio production line: which video, which step, how far, how long left. Polls /api/studio/progress.
 (() => {
-  const baseRenderDashboard = window.renderDashboard;
+  const style = document.createElement('style');
+  style.textContent = `
+  .sp-job{border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:14px 16px;margin:10px 0;background:rgba(255,255,255,.02)}
+  .sp-head{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
+  .sp-head strong{font-size:1.05rem}
+  .sp-kind{font-size:.75rem;padding:2px 8px;border-radius:99px;background:rgba(255,197,61,.15);color:#ffc53d;margin-left:8px}
+  .sp-pct{font-size:1.6rem;font-weight:800}
+  .sp-eta{opacity:.75;font-size:.85rem}
+  .sp-bar{height:10px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;margin:8px 0 12px}
+  .sp-bar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#ffc53d,#50e196);transition:width .8s}
+  .sp-steps{display:grid;gap:6px}
+  .sp-step{display:grid;grid-template-columns:22px 1fr 90px 56px;gap:8px;align-items:center;font-size:.88rem}
+  .sp-step .mini{height:6px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
+  .sp-step .mini>i{display:block;height:100%;background:#ffc53d}
+  .sp-step.done{opacity:.75}
+  .sp-step.done .mini>i{background:#50e196}
+  .sp-step.failed .mini>i{background:#ff5c5c}
+  .sp-step.pending{opacity:.45}
+  .sp-ic{text-align:center}
+  .sp-step.active .sp-ic{animation:sp-blink 1s infinite}
+  @keyframes sp-blink{50%{opacity:.3}}
+  .sp-sub{margin-top:14px;font-size:.85rem}
+  .sp-sub h4{margin:0 0 6px;font-size:.8rem;letter-spacing:.06em;opacity:.7;text-transform:uppercase}
+  .sp-row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+  .sp-ok{color:#50e196}
+  .sp-bad{color:#ff5c5c}
+  .sp-wait{color:#ffc53d}
+  .sp-muted{opacity:.7}`;
+  document.head.appendChild(style);
 
-  window.renderDashboard = function renderDashboardWithProduction() {
-    baseRenderDashboard();
-
-    const dashboard = state.dashboard || {};
-    const producer = (dashboard.services || []).find(
-      service => service.service === 'producer-worker'
-    );
-    const detail = producer?.detail || '';
-    const parts = detail.split(' · ');
-    const stage = parts[0] || 'Kuyruk bekleniyor';
-    const topic = parts[1] || 'Henüz aktif video yok';
-    const jobId = parts[2] || '';
-    const updatedAt = producer?.updated_at
-      ? new Date(producer.updated_at).getTime()
-      : 0;
-    const fresh = Boolean(
-      producer
-      && detail
-      && Date.now() - updatedAt < heartbeatWindow('producer-worker')
-    );
-    const live = document.querySelector('#productionLive');
-    const current = document.querySelector('#currentProduction');
-    const queueStat = [...document.querySelectorAll('#summaryCards .stat')]
-      .find(card => card.textContent.includes('Üretimde'));
-
-    if (queueStat) {
-      const label = queueStat.querySelector('span, small, p');
-      if (label) label.textContent = 'Üretim kuyruğu';
-    }
-
-    live.textContent = fresh ? 'CANLI' : 'BEKLİYOR';
-    live.className = `chip ${fresh ? 'approved' : 'pending_review'}`;
-    current.innerHTML = fresh
-      ? `<div class="production-current"><span class="pulse"></span><div><strong>${esc(topic)}</strong><small>${esc(stage)}${jobId ? ` · İş ${esc(jobId)}` : ''}</small></div><span class="production-queue">${dashboard.pending_pipeline || 0} iş kuyrukta</span></div>`
-      : `<p>Üretici şu anda yeni işi bekliyor. Kuyrukta ${dashboard.pending_pipeline || 0} iş var.</p>`;
+  const e = v => (typeof esc === 'function' ? esc(String(v == null ? '' : v)) : String(v == null ? '' : v));
+  const dur = s => {
+    if (s == null) return '';
+    if (s < 60) return `${s} sn`;
+    const m = Math.floor(s / 60), r = s % 60;
+    return r ? `${m} dk ${r} sn` : `${m} dk`;
   };
+  const icon = { done: '✓', active: '●', failed: '✗', pending: '○' };
+  const revState = {
+    queued: ['Sırada', 'sp-wait'], working: ['Hazırlanıyor', 'sp-wait'], done: ['Hazır', 'sp-ok'],
+    needs_developer: ['Yeni çizim gerekiyor', 'sp-bad'], failed: ['Olmadı', 'sp-bad'],
+  };
+  const revType = {
+    visuals: 'Görsel', hook: 'İlk 3 sn', script: 'Senaryo', voice: 'Ses', subtitles: 'Altyazı',
+    metadata: 'Başlık/açıklama', full: 'Tamamen', topic: 'Konu',
+  };
+  let last = null;
+
+  function stepRow(s) {
+    let right = '';
+    if (s.state === 'done' && s.seconds != null) right = dur(s.seconds);
+    else if (s.state === 'active') right = `%${s.pct}`;
+    return `<div class="sp-step ${s.state}"><span class="sp-ic">${icon[s.state] || '○'}</span>`
+      + `<span>${e(s.label)}${s.detail ? ` <span class="sp-muted">· ${e(s.detail)}</span>` : ''}</span>`
+      + `<span class="mini"><i style="width:${s.pct}%"></i></span><span class="sp-muted">${right}</span></div>`;
+  }
+
+  function jobCard(j) {
+    let eta = '';
+    if (j.stale) eta = '<span class="sp-bad">20 dakikadır ilerleme yok, takılmış olabilir</span>';
+    else if (j.eta_seconds != null) eta = `Yaklaşık ${dur(j.eta_seconds)} kaldı`;
+    return `<div class="sp-job"><div class="sp-head"><div><strong>${e(j.title)}</strong>`
+      + `${j.kind === 'revision' ? '<span class="sp-kind">REVİZYON</span>' : ''}<div class="sp-eta">${eta}</div></div>`
+      + `<span class="sp-pct">%${j.overall}</span></div><div class="sp-bar"><i style="width:${j.overall}%"></i></div>`
+      + `<div class="sp-steps">${j.steps.map(stepRow).join('')}</div></div>`;
+  }
+
+  function render(d) {
+    const live = document.querySelector('#productionLive');
+    const box = document.querySelector('#currentProduction');
+    if (!live || !box || !d) return;
+    const busy = d.active.length > 0;
+    live.textContent = busy ? 'CANLI' : d.worker.label.toLocaleUpperCase('tr-TR');
+    live.className = `chip ${busy ? 'approved' : d.worker.state === 'error' ? 'rejected' : 'pending_review'}`;
+    let html = busy
+      ? d.active.map(jobCard).join('')
+      : `<p>Üretim hattı şu an: <b>${e(d.worker.label)}</b>${d.worker.reason ? ` <span class="sp-muted">(${e(d.worker.reason)})</span>` : ''}</p>`;
+    if (d.revisions.length) {
+      html += `<div class="sp-sub"><h4>Revizyonlar</h4>${d.revisions.map(r => {
+        const [lbl, cls] = revState[r.state] || [r.state, 'sp-muted'];
+        let extra = '';
+        if (r.reason) extra = `<br><small class="sp-bad">${e(r.reason)}</small>`;
+        else if (r.changed) extra = `<br><small class="sp-ok">${e(r.changed)}</small>`;
+        return `<div class="sp-row"><span>${e(revType[r.type] || r.type)}: <span class="sp-muted">${e(r.note || '—')}</span>${extra}</span><b class="${cls}">${e(lbl)}</b></div>`;
+      }).join('')}</div>`;
+    }
+    if (d.recent.length) {
+      html += `<div class="sp-sub"><h4>Son biten işler</h4>${d.recent.map(j => {
+        const ok = j.result === 'ready_for_review';
+        const took = j.finished && j.started ? dur(Math.round(j.finished - j.started)) : '';
+        const why = !ok && j.reason ? `<br><small class="sp-bad">${e(j.reason)}</small>` : '';
+        return `<div class="sp-row"><span>${e(j.title)}${j.kind === 'revision' ? ' <span class="sp-muted">(revizyon)</span>' : ''}${why}</span>`
+          + `<span><b class="${ok ? 'sp-ok' : 'sp-bad'}">${e(j.result_label)}</b> <span class="sp-muted">${took}</span></span></div>`;
+      }).join('')}</div>`;
+    }
+    const spent = (d.worker && d.worker.spent) || {};
+    html += `<p class="sp-muted" style="margin-top:10px;font-size:.8rem">Bu ay Claude harcaması: $${Number(spent.month || 0).toFixed(3)}</p>`;
+    box.innerHTML = html;
+  }
+
+  async function refresh() {
+    if (document.hidden || typeof api !== 'function') return;
+    try {
+      last = await api('/api/studio/progress');
+      render(last);
+    } catch (_) {
+      // keep the last view; the connection indicator already shows outages
+    }
+  }
+
+  const base = window.renderDashboard;
+  window.renderDashboard = function renderDashboardWithStudio() {
+    if (typeof base === 'function') base();
+    if (last) render(last);
+    refresh();
+  };
+  setInterval(refresh, 4000);
 })();

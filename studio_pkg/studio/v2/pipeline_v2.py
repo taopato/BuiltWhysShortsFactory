@@ -22,6 +22,7 @@ STUDIO = os.path.dirname(V2)
 sys.path.insert(0, V2)
 sys.path.insert(0, STUDIO)
 import llm  # noqa: E402
+import progress  # noqa: E402
 from catalog import validate  # noqa: E402
 import prompts as P  # noqa: E402
 
@@ -138,16 +139,19 @@ def write_layout_report(job, sb):
 
 def produce(job, sb):
     ld = os.path.join(job, "lines")
+    progress.step("voice")
     if not os.path.exists(os.path.join(ld, "durations.json")):
         lt = os.path.join(job, "lines_text.json")
         json.dump(lines_of(sb), open(lt, "w"))
         run([KPY, os.path.join(STUDIO, "tts_kokoro.py"), "--text-lines", lt, "--out", ld])
     tl = os.path.join(job, "timeline.json")
+    progress.step("timeline")
     if not os.path.exists(tl):
         run([PY, os.path.join(STUDIO, "timeline.py"), "--script", os.path.join(job, "storyboard.json"),
              "--durations", os.path.join(ld, "durations.json"), "--out", tl])
     env = dict(os.environ, BW_TIMELINE=tl, BW_STORYBOARD=os.path.join(job, "storyboard.json"))
     preview = os.path.join(job, "preflight")
+    progress.step("hook")
     run([PY, os.path.join(STUDIO, "run_scene.py"), os.path.join(V2, "beats.py"),
          "--out", preview, "--stills", "0,0.6,1.2,2.1"], env=env, timeout=90)
     from hook_qa import check_hook
@@ -155,11 +159,15 @@ def produce(job, sb):
     Path(job, "hook_qa.json").write_text(json.dumps(hook, indent=2), encoding="utf-8")
     if hook["issues"]:
         status(job, "rejected_auto", reasons=hook["issues"], api_usd=round(llm.spent(job)["video"], 4))
+        progress.finish("rejected_auto", "; ".join(map(str, hook["issues"])))
         return None
+    progress.step("render")
     if not os.path.exists(os.path.join(job, "video_sfx.mp4")):
+        env["BW_PROGRESS_FILE"] = os.path.join(job, "render_progress.json")
         run(["nice", "-n", "19", PY, os.path.join(STUDIO, "run_scene.py"), os.path.join(V2, "beats.py"), "--out", job],
             env=env, timeout=1800)
     final = os.path.join(job, "final.mp4")
+    progress.step("mix")
     if not os.path.exists(final):
         run([PY, os.path.join(STUDIO, "voice_mix.py"), "--video", os.path.join(job, "video_sfx.mp4"),
              "--narration", os.path.join(job, "narration.json"), "--lines", ld, "--out", final])
@@ -187,6 +195,15 @@ def main():
     jid = a.job or datetime.datetime.utcnow().strftime("%Y%m%d-%H%M%S")
     job = os.path.join(JOBS, jid)
     os.makedirs(job, exist_ok=True)
+    prev = json.loads(Path(job, "status.json").read_text(encoding="utf-8")) if Path(job, "status.json").exists() else {}
+    title = a.topic or ""
+    if a.storyboard:
+        try:
+            title = json.loads(Path(a.storyboard).read_text(encoding="utf-8")).get("metadata", {}).get("title", "")
+        except (OSError, ValueError):
+            pass
+    progress.begin(job, title, "revision" if prev.get("revision_of") else "new")
+    progress.step("script")
     try:
         if a.storyboard:
             sb = json.loads(Path(a.storyboard).read_text(encoding="utf-8"))
@@ -207,6 +224,7 @@ def main():
         if not final:
             return
         write_layout_report(job, sb)
+        progress.step("qa")
         qa_path = Path(job, "auto_qa.json")
         qa_path.unlink(missing_ok=True)
         qa = subprocess.run([PY, os.path.join(V2, "auto_qa.py"), job],
@@ -220,12 +238,16 @@ def main():
         json.dump(sb.get("metadata", {}), open(os.path.join(job, "metadata.json"), "w"), indent=2)
         if res["pass"]:
             status(job, "ready_for_review", final=final, api_usd=round(cost, 4), title=sb["metadata"]["title"])
+            progress.finish("ready_for_review")
         else:
             status(job, "rejected_auto", reasons=res["issues"], api_usd=round(cost, 4))
+            progress.finish("rejected_auto", "; ".join(map(str, res["issues"])))
     except llm.BudgetStop as e:
         status(job, "waiting_budget", reason=str(e))
+        progress.finish("waiting_budget", str(e))
     except Exception as e:
         status(job, "failed", reason=str(e)[:500], trace=traceback.format_exc()[-2500:])
+        progress.finish("failed", str(e))
         sys.exit(1)
 
 

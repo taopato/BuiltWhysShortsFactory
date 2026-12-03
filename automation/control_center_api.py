@@ -805,3 +805,15 @@ def refresh_analytics() -> dict[str, Any]:
 @app.exception_handler(sqlite3.Error)
 async def sqlite_error(_: Request, exc: sqlite3.Error) -> HTMLResponse:
     return HTMLResponse(str(exc), status_code=503)
+
+
+# ---- studio production line (live, step by step) -------------------------------------------------
+try:
+    from automation.studio_progress import snapshot as studio_snapshot
+except ImportError:
+    from studio_progress import snapshot as studio_snapshot
+
+
+@app.get("/api/studio/progress", dependencies=[Depends(authenticate)])
+def studio_progress() -> dict[str, Any]:
+    return studio_snapshot(ROOT / "storage" / "studio")

@@ -176,7 +176,16 @@ def render(path, duration, frame_fn, text_fn=None, post_fn=None):
     p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
                           "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-crf", "18", "-preset", "veryfast",
                           "-pix_fmt", "yuv420p", tmp], stdin=subprocess.PIPE)
+    prog = os.environ.get("BW_PROGRESS_FILE")
+    started = __import__("time").time()
     for i in range(n):
+        if prog and (i % 15 == 0 or i == n - 1):
+            try:
+                with open(prog + ".tmp", "w") as fh:
+                    fh.write('{"frame": %d, "total": %d, "started": %.1f}' % (i + 1, n, started))
+                os.replace(prog + ".tmp", prog)
+            except OSError:
+                pass
         t = i / FPS
         big = frame_fn(t)
         img = big.resize((W, H), Image.LANCZOS)

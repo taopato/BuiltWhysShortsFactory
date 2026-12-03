@@ -1,0 +1,89 @@
+"""Live view of the studio production line for the Control Center ("Şu an üretiliyor" panel).
+
+Reads only files the studio writes (no database): studio_heartbeat.json, jobs/*/progress.json,
+jobs/*/render_progress.json, revisions/*.json. Percentages are weighted by how long each step really takes.
+"""
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+from typing import Any
+
+STEPS = [("script", "Senaryo ve doğruluk", 5, 20), ("voice", "Seslendirme", 10, 45), ("timeline", "Zaman çizelgesi", 2, 3),
+         ("hook", "Açılış kontrolü", 6, 20), ("render", "Görüntü çizimi", 62, 280), ("mix", "Ses miksajı", 10, 30),
+         ("qa", "Kalite kontrolü", 5, 25)]  # key, label, weight %, typical seconds
+RESULTS = {"ready_for_review": "Panele geldi", "rejected_auto": "Kalite kontrolünde elendi",
+           "failed": "Hata verdi", "waiting_budget": "Bütçe bekliyor"}
+WORKER = {"producing": "Video üretiyor", "revising": "Revizyon yapıyor", "idle": "Bekliyor",
+          "planning": "Konu planlıyor", "error": "Hata"}
+STALE_SECONDS = 20 * 60
+
+
+def _read(path: Path, default: Any = None) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def job_view(job_dir: Path, now: float) -> dict[str, Any]:
+    prog = _read(job_dir / "progress.json", {}) or {}
+    rp = _read(job_dir / "render_progress.json", {}) or {}
+    steps, overall, remaining = [], 0.0, 0.0
+    for key, label, weight, typical in STEPS:
+        st = (prog.get("steps") or {}).get(key, {"state": "pending"})
+        state = st.get("state", "pending")
+        pct, detail = 0.0, ""
+        if state == "done":
+            pct = 100.0
+        elif state == "active":
+            elapsed = max(0.0, now - float(st.get("started") or now))
+            if key == "render" and rp.get("total"):
+                pct = 100.0 * rp["frame"] / rp["total"]
+                rate = rp["frame"] / max(1.0, now - float(rp.get("started") or now))
+                left = (rp["total"] - rp["frame"]) / rate if rate > 0 else typical
+                remaining += left
+                detail = f"{rp['frame']}/{rp['total']} kare"
+            else:
+                pct = min(95.0, 100.0 * elapsed / typical)
+                remaining += max(5.0, typical - elapsed)
+        elif state == "pending":
+            remaining += typical
+        steps.append({"key": key, "label": label, "state": state, "pct": round(pct), "detail": detail,
+                      "seconds": round(float(st.get("ended") or now) - float(st["started"])) if st.get("started") else None})
+        overall += weight * pct / 100.0
+    result = prog.get("result") or ""
+    updated = float(prog.get("updated") or 0)
+    if rp.get("total") and (job_dir / "render_progress.json").exists():
+        updated = max(updated, (job_dir / "render_progress.json").stat().st_mtime)
+    return {
+        "job": job_dir.name, "title": prog.get("title") or job_dir.name, "kind": prog.get("kind", "new"),
+        "overall": 100 if result == "ready_for_review" else round(overall), "steps": steps,
+        "eta_seconds": None if result else round(remaining), "result": result,
+        "result_label": RESULTS.get(result, ""), "reason": prog.get("reason", ""),
+        "started": prog.get("started"), "finished": prog.get("finished"), "updated": updated,
+        "stale": (not result) and updated and now - updated > STALE_SECONDS,
+    }
+
+
+def snapshot(studio_dir: Path, now: float | None = None) -> dict[str, Any]:
+    now = now or time.time()
+    hb = _read(studio_dir / "studio_heartbeat.json", {}) or {}
+    jobs_dir = studio_dir / "jobs"
+    views = [job_view(p, now) for p in jobs_dir.iterdir() if (p / "progress.json").is_file()] if jobs_dir.is_dir() else []
+    active = sorted((v for v in views if not v["result"]), key=lambda v: -(v["updated"] or 0))
+    recent = sorted((v for v in views if v["result"]), key=lambda v: -(v["finished"] or 0))[:6]
+    revisions = []
+    rev_dir = studio_dir / "revisions"
+    if rev_dir.is_dir():
+        for p in sorted(rev_dir.glob("*.json"), key=lambda x: -x.stat().st_mtime)[:6]:
+            r = _read(p, {}) or {}
+            revisions.append({"id": r.get("rev_id"), "type": r.get("type"), "note": r.get("note", "")[:160],
+                              "state": r.get("state"), "reason": r.get("reason", "")[:200], "changed": r.get("changed", "")})
+    return {
+        "worker": {"state": hb.get("state", "unknown"), "label": WORKER.get(hb.get("state", ""), "Bilinmiyor"),
+                   "reason": hb.get("reason", ""), "updated": hb.get("ts", ""), "spent": hb.get("spent", {})},
+        "active": active, "recent": recent, "revisions": revisions,
+        "queued_revisions": sum(1 for r in revisions if r["state"] in ("queued", "working")),
+    }
