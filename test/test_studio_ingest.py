@@ -157,6 +157,61 @@ class IngestTests(unittest.TestCase):
         self.run_ingest(datetime.now(timezone.utc) + timedelta(hours=30))
         self.assertEqual(self.store.queue.get_job(legacy["id"])["status"], "pending_review")
 
+    def _ingested_id(self, name):
+        return dict(self.store.connection.execute("SELECT id FROM jobs WHERE source_job_id=?", (name,)).fetchone())["id"]
+
+    def test_revision_round_trip_lands_on_the_same_row(self):
+        studio_job(self.jobs, "r1")
+        self.run_ingest()
+        parent = self._ingested_id("r1")
+        rev = self.store.request_revision(parent, "hook", "Açılış daha hızlı olsun")
+        log = self.run_ingest()
+        self.assertTrue(any("revision queued" in l for l in log), log)
+        self.assertEqual(self.store.queue.get_job(rev["id"])["status"], "rendering")
+        req = json.loads((self.root / "studio" / "revisions" / f"{rev['id']}.json").read_text(encoding="utf-8"))
+        self.assertEqual((req["type"], req["note"], req["parent_job"]), ("hook", "Açılış daha hızlı olsun", "r1"))
+        # what the studio worker produces
+        out = studio_job(self.jobs, "r1-r1")
+        st = json.loads((out / "status.json").read_text(encoding="utf-8"))
+        st["revision_of"] = rev["id"]
+        (out / "status.json").write_text(json.dumps(st), encoding="utf-8")
+        self.run_ingest()  # must NOT ingest r1-r1 as a separate video while the revision is still working
+        self.assertEqual(self.store.connection.execute("SELECT COUNT(*) FROM jobs WHERE source_job_id='r1-r1'").fetchone()[0], 0)
+        req.update(state="done", job="r1-r1", changed="Kanca kısaltıldı")
+        (self.root / "studio" / "revisions" / f"{rev['id']}.json").write_text(json.dumps(req), encoding="utf-8")
+        self.run_ingest()
+        row = self.store.queue.get_job(rev["id"])
+        self.assertEqual(row["status"], "pending_review")
+        self.assertIn("r1-r1", row["video_path"])
+        self.assertEqual(self.store.connection.execute("SELECT COUNT(*) FROM jobs WHERE source_job_id='r1-r1'").fetchone()[0], 1)
+        self.assertEqual(self.store.queue.get_job(parent)["status"], "held")
+
+    def test_revision_that_needs_new_drawings_is_reported_and_original_restored(self):
+        studio_job(self.jobs, "r2")
+        self.run_ingest()
+        parent = self._ingested_id("r2")
+        rev = self.store.request_revision(parent, "visuals", "Anahtar çizimi çirkin")
+        self.run_ingest()
+        p = self.root / "studio" / "revisions" / f"{rev['id']}.json"
+        req = json.loads(p.read_text(encoding="utf-8"))
+        req.update(state="needs_developer", reason="Anahtar için yeni çizim gerekiyor")
+        p.write_text(json.dumps(req), encoding="utf-8")
+        self.run_ingest()
+        self.assertEqual(self.store.queue.get_job(rev["id"])["status"], "failed")
+        self.assertEqual(self.store.queue.get_job(parent)["status"], "pending_review")
+        self.assertTrue((self.root / "studio" / "developer_requests.jsonl").is_file())
+
+    def test_topic_revision_rejects_without_spending(self):
+        studio_job(self.jobs, "r3")
+        self.run_ingest()
+        parent = self._ingested_id("r3")
+        rev = self.store.request_revision(parent, "topic", "Konu sıkıcı")
+        self.run_ingest()
+        self.assertEqual(self.store.queue.get_job(rev["id"])["status"], "rejected")
+        self.assertEqual(self.store.queue.get_job(parent)["status"], "rejected")
+        self.assertFalse((self.root / "studio" / "revisions" / f"{rev['id']}.json").exists())
+        self.assertIn("Konu sıkıcı", (self.root / "studio" / "topic_feedback.jsonl").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

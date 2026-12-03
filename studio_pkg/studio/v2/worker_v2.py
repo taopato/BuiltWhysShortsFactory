@@ -66,6 +66,10 @@ def main():
     last_plan = None
     while True:
         try:
+            import revise
+            for rp in revise.pending():  # owner revisions always go first (cost ~$0.02 each, capped by llm.py)
+                beat("revising", file=os.path.basename(rp))
+                revise.run(rp)
             js = jobs()
             waiting = sum(1 for s in js if s["state"] in ("ready_for_review", "approved"))
             today = datetime.date.today().isoformat()
@@ -110,7 +114,14 @@ def main():
             beat("idle", reason=str(e))
         except Exception as e:
             beat("error", reason=str(e)[:400])
-        time.sleep(600)
+        for _ in range(10):  # wake early when the owner asks for a revision
+            time.sleep(60)
+            try:
+                import revise
+                if revise.pending():
+                    break
+            except Exception:
+                break
 
 
 if __name__ == "__main__":

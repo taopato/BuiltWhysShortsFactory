@@ -119,7 +119,8 @@ def family_of(job_dir: Path) -> str:
     return str((read_json(job_dir / "storyboard.json", {}) or {}).get("family", ""))
 
 
-def ingest_one(store: ControlCenterStore, studio_jobs: Path, name: str, now: datetime) -> str:
+def ingest_one(store: ControlCenterStore, studio_jobs: Path, name: str, now: datetime,
+               existing_job_id: str = "") -> str:
     job_dir = studio_jobs / name
     sb = read_json(job_dir / "storyboard.json", {})
     auto_qa = read_json(job_dir / "auto_qa.json", {})
@@ -135,7 +136,7 @@ def ingest_one(store: ControlCenterStore, studio_jobs: Path, name: str, now: dat
         defects.append("fewer than 2 distinct fact sources")
     if defects:
         write_json(job_dir / "ingest_rejected.json", {"defects": defects, "at": utc_now()})
-        store.event("warning", "studio_rejected", "Studio video not ingested: " + "; ".join(defects[:3]), "")
+        store.event("warning", "studio_rejected", "Studio video not ingested: " + "; ".join(defects[:3]), existing_job_id)
         status = read_json(job_dir / "status.json", {})
         status.update(state="rejected_auto", reasons=defects)
         write_json(job_dir / "status.json", status)
@@ -143,9 +144,13 @@ def ingest_one(store: ControlCenterStore, studio_jobs: Path, name: str, now: dat
 
     meta = sb.get("metadata", {})
     script = " ".join(l for c in sb.get("chapters", []) for l in c.get("lines", [])) + " " + sb.get("closer", {}).get("line", "")
-    job = store.queue.create_job(topic=str(meta.get("title") or sb.get("topic_label") or name),
-                                 title=str(meta.get("title") or name), script=script)
-    job_id = job["id"]
+    if existing_job_id:  # a revision row already exists and is in 'rendering'
+        job_id = existing_job_id
+        store.update_job(job_id, {"title": str(meta.get("title") or name), "script": script})
+    else:
+        job = store.queue.create_job(topic=str(meta.get("title") or sb.get("topic_label") or name),
+                                     title=str(meta.get("title") or name), script=script)
+        job_id = job["id"]
     manifest_path = job_dir / "manifest.json"
     assets = [{
         "type": "procedural_animation", "source_url": f"local://studio/jobs/{name}#chapter-{i}",
@@ -159,7 +164,8 @@ def ingest_one(store: ControlCenterStore, studio_jobs: Path, name: str, now: dat
                     {"technical": 0, "hook": 0, "visual_relevance": 0, "alignment": 0, "visual_interest": 0,
                      "topic_interest": 0, "originality": 0})}
     write_json(manifest_path, manifest)
-    store.queue.start_render(job_id)
+    if not existing_job_id:
+        store.queue.start_render(job_id)
     store.queue.attach_render(job_id, video, manifest_path)
     thumb = make_thumbnail(video, job_dir / "thumbnail.jpg")
     store.update_job(job_id, {
@@ -213,6 +219,91 @@ def families_since(store: ControlCenterStore, studio_jobs: Path, now: datetime, 
         if age < days:
             out.add(family_of(studio_jobs / r["source_job_id"]))
     return out
+
+
+NOT_FOR_STUDIO = {"stock_only": "Studio videoları stok görüntü kullanmaz; bu revizyon türü uygulanamaz."}
+
+
+def _append_jsonl(path: Path, row: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def _restore_parent(store: ControlCenterStore, parent_id: str) -> None:
+    if parent_id:
+        try:
+            if store.queue.get_job(parent_id)["status"] == "held":
+                store.queue._transition(parent_id, "pending_review")
+        except QueueError:
+            pass
+
+
+def handle_revisions(store: ControlCenterStore, studio_dir: Path, now: datetime) -> list[str]:
+    """Owner revision requests -> studio queue; finished revisions -> back onto the same Control Center row."""
+    log: list[str] = []
+    rev_dir = studio_dir / "revisions"
+    for r in _studio_rows(store, ("revision_requested",)):
+        kind = str(r.get("review_action") or "full")
+        note = str(r.get("revision_note") or r.get("decision_note") or "").strip()
+        parent_id = str(r.get("parent_job_id") or "")
+        if kind == "topic":
+            store.queue.decide(r["id"], "rejected", "Konu sahibi tarafından beğenilmedi: " + note)
+            try:
+                if store.queue.get_job(parent_id)["status"] == "held":
+                    store.queue.decide(parent_id, "rejected", "Konu sahibi tarafından beğenilmedi")
+            except QueueError:
+                pass
+            _append_jsonl(studio_dir / "topic_feedback.jsonl", {"at": utc_now(), "studio_job": r["source_job_id"],
+                          "family": family_of(studio_dir / "jobs" / r["source_job_id"]), "title": r["title"], "note": note})
+            store.event("info", "studio_topic_rejected", "Konu reddedildi; benzer konular öne çıkarılmayacak", r["id"])
+            log.append(f"topic rejected {r['id']}")
+        elif kind in NOT_FOR_STUDIO:
+            store.queue.decide(r["id"], "rejected", NOT_FOR_STUDIO[kind])
+            _restore_parent(store, parent_id)
+            log.append(f"revision not applicable {r['id']}")
+        else:
+            rev_dir.mkdir(parents=True, exist_ok=True)
+            write_json(rev_dir / f"{r['id']}.json", {"rev_id": r["id"], "parent_job": r["source_job_id"], "type": kind,
+                                                    "note": note, "state": "queued", "requested_at": utc_now()})
+            store.queue.start_render(r["id"])
+            store.event("info", "studio_revision_queued", f"Revizyon studio'ya gönderildi ({kind})", r["id"])
+            log.append(f"revision queued {r['id']} ({kind})")
+    if rev_dir.is_dir():
+        for p in sorted(rev_dir.glob("*.json")):
+            rev = read_json(p, {}) or {}
+            state = rev.get("state")
+            if state not in {"done", "needs_developer", "failed"} or rev.get("applied"):
+                continue
+            rev_id = rev["rev_id"]
+            try:
+                row = store.queue.get_job(rev_id)
+            except QueueError:
+                rev["applied"] = "row missing"
+                write_json(p, rev)
+                continue
+            parent_id = str(row.get("parent_job_id") or "")
+            if state == "done" and row["status"] == "rendering":
+                result = ingest_one(store, studio_dir / "jobs", rev["job"], now, existing_job_id=rev_id)
+                if result.startswith("ingested"):
+                    store.update_job(rev_id, {"revision_note": (row.get("revision_note") or "") +
+                                              (f"\nYapılan: {rev.get('changed')}" if rev.get("changed") else "")})
+                    store.event("info", "studio_revision_ready", "Revizyon hazır: " + str(rev.get("changed", ""))[:200], rev_id)
+                else:
+                    _restore_parent(store, parent_id)
+                log.append(f"revision {rev_id}: {result}")
+            elif row["status"] == "rendering":
+                reason = str(rev.get("reason") or "Revizyon tamamlanamadı")
+                store.queue.mark_failed(rev_id, reason)
+                _restore_parent(store, parent_id)
+                if state == "needs_developer":
+                    _append_jsonl(studio_dir / "developer_requests.jsonl", {"at": utc_now(), "rev_id": rev_id,
+                                  "studio_job": rev.get("parent_job"), "note": rev.get("note"), "reason": reason})
+                store.event("warning", "studio_revision_" + state, reason[:240], rev_id)
+                log.append(f"revision {rev_id}: {state}")
+            rev["applied"] = utc_now()
+            write_json(p, rev)
+    return log
 
 
 def setting_bool(store: ControlCenterStore, key: str) -> bool:
@@ -285,12 +376,14 @@ def run_once(store: ControlCenterStore, studio_dir: Path, now: datetime | None =
     if jobs_dir.is_dir():
         for p in sorted(jobs_dir.iterdir()):
             st = read_json(p / "status.json", {})
-            if st.get("state") == "ready_for_review" and p.name not in known and not st.get("control_center_job"):
+            if (st.get("state") == "ready_for_review" and p.name not in known and not st.get("control_center_job")
+                    and not st.get("revision_of")):
                 try:
                     log.append(ingest_one(store, jobs_dir, p.name, now))
                 except (QueueError, OSError, KeyError, ValueError) as exc:
                     log.append(f"error {p.name}: {exc}")
                     store.event("error", "studio_ingest_failed", f"{p.name}: {exc}"[:300], "")
+        log.extend(handle_revisions(store, studio_dir, now))
         for job_id in auto_approve(store, now):
             log.append(f"auto-approved {job_id}")
         if sync_back(store, jobs_dir):
