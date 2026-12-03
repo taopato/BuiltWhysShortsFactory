@@ -25,6 +25,8 @@ FAMILIES = {  # exactly what the beat library draws; anything else is "none" (wi
     "pressure_shape": "ONLY: airliner side view with windows, window close-ups, skin panels under tension with round vs "
                       "square holes, fatigue cracks at sharp corners, crack-stop holes, box vs cylinder vs sphere vessels",
     "measuring": "ONLY: tape measure with the sliding end hook",
+    "engine": "ONLY: one cut-away piston engine cylinder: intake/compression/power/exhaust strokes, valves, spark plug, "
+              "piston, connecting rod, crankshaft turning. NOT drawn: whole cars, gearboxes, turbos, electric motors, jets",
     "plumbing": "ONLY: sink drain with a cut-away U-bend trap, water flowing through it, the water left in the bend "
                 "sealing sewer gas out. NOT drawn: toilets' tanks/flush valves, pumps, pipes in walls, water heaters",
 }

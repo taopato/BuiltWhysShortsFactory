@@ -16,6 +16,7 @@ from families.pressure_shape import *  # noqa
 import families.locks as LK  # noqa
 import families.measuring as ME  # noqa
 import families.elevator as EL  # noqa
+import families.engine as EN  # noqa
 
 LBL = 34  # minimum label size
 
@@ -363,9 +364,45 @@ def b_drain_trap(dr, lt, b, c):
             "clicks": [.3, .76, 1.23] if mode in ("hook", "flow") else [.8]}
 
 
+# ------------------------------------------------------------------ family: engine (four-stroke)
+
+ENGINE_STROKE = {"intake": 0, "compression": 1, "power": 2, "exhaust": 3}
+
+
+def _spark(phi):
+    p = phi % 720
+    return max(0.0, 1 - abs(p - 368) / 30) if 330 < p < 420 else 0.0
+
+
+def b_engine(dr, lt, b, c):
+    mode = b.get("mode", "cycle")
+    e = c.ev(b)
+    imp, hl = [], 0.0
+    if mode == "hook":  # spark in the first half second, then the engine keeps running
+        phi = 330 + 60 * lt if lt < 0.5 else 360 + (lt - 0.5) * 260
+        imp = [0.5]
+    elif mode in ENGINE_STROKE:
+        start = ENGINE_STROKE[mode] * 180
+        if lt < e:  # settle at the start of the stroke being explained
+            phi = start + 8 * seg(lt, 0, e)
+        else:  # show THIS stroke again and again while it is being explained (never drift into the next one)
+            k = ((lt - e) % 3.0) / 2.7
+            phi = start + 8 + 168 * ease(min(1.0, k))
+        if mode == "power":
+            imp = [e + 0.05]
+    elif mode == "crank":
+        phi, hl = lt * 170, ease(seg(lt, e, e + 0.8))
+    else:  # cycle
+        phi = 20 + lt * 240
+    EN.draw(dr, phi, spark=_spark(phi), crank_hl=hl)
+    return {"cam": (1.0 + 0.05 * seg(lt, 0, c.dur), 540, 990), "impacts": imp,
+            "whoosh": [e] if mode in ("intake", "exhaust") else []}
+
+
 BEATS = {"lock_intro": b_lock_intro, "lock_pins": b_lock_pins, "lock_turn": b_lock_turn,
          "drain_trap": b_drain_trap,
          "tape_hook": b_tape_hook,
+         "engine": b_engine,
          "elev_shaft": b_elev_shaft, "elev_governor": b_elev_governor, "elev_brake": b_elev_brake,
          "airplane": b_airplane, "window": b_window, "panel": b_panel, "compare": b_compare, "vessel": b_vessel,
          "crack_stop": b_crack_stop, "stat": b_stat, "year": b_year}

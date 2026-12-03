@@ -120,7 +120,7 @@
       }).join('')}</div>`;
     }
     const pool = d.pool || {};
-    const fam = { elevator: 'Asansör', locks: 'Kilit', pressure_shape: 'Basınç/şekil', measuring: 'Ölçüm', plumbing: 'Tesisat' };
+    const fam = { elevator: 'Asansör', locks: 'Kilit', pressure_shape: 'Basınç/şekil', measuring: 'Ölçüm', plumbing: 'Tesisat', engine: 'Motor' };
     const tstate = { pending: ['Sırada', 'sp-muted'], producing: ['Üretiliyor', 'sp-wait'], ready_for_review: ['Panele geldi', 'sp-ok'],
       rejected_auto: ['Elendi', 'sp-bad'], failed: ['Hata', 'sp-bad'] };
     const k = n => (n >= 1000000 ? (n / 1000000).toFixed(1) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'B' : String(n || 0));
