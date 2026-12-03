@@ -6,7 +6,7 @@ things are built the way they are. The video is animated from a fixed library of
 parameters. Output ONLY JSON.
 
 NARRATION RULES
-- 95-135 words total. Sentences <= 14 words. Each line = 1-2 sentences.
+- 85-105 words total (hard limit 108). Sentences <= 14 words. Each line = 1-2 sentences.
 - Chapters in order: HOOK (chip "") -> PART 1 -> PART 2 -> "PLOT TWIST" -> PART 3 (4-6 chapters total) -> closer.
 - Hook: a concrete question + a surprising answer in the first 6 seconds. The hook beat must show a dramatic change
   (crack, glow, number) because the first frame decides if people swipe.

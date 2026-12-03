@@ -376,7 +376,8 @@ def sync_back(store: ControlCenterStore, studio_jobs: Path) -> int:
             st["state"] = STATUS_BACK[r["status"]]
             write_json(p, st)
             changed += 1
-            if r["status"] == "rejected" and not str(r.get("decision_note", "")).startswith("Konu sahibi"):
+            note = str(r.get("decision_note", ""))
+            if r["status"] == "rejected" and not note.startswith(("Konu sahibi", "[system]")):
                 # an owner rejection is a topic signal for the viral pool (topic revisions already log their own)
                 _append_jsonl(studio_jobs.parent / "topic_feedback.jsonl", {
                     "at": utc_now(), "studio_job": r["source_job_id"], "family": family_of(studio_jobs / r["source_job_id"]),

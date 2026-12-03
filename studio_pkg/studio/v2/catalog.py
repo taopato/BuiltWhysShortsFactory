@@ -135,8 +135,8 @@ def validate(sb):
         if k not in cl:
             p.append(f"closer: missing {k}")
     words += len(cl.get("line", "").split())
-    if not (85 <= words <= 150):
-        p.append(f"total narration {words} words (need 85-150)")
+    if not (80 <= words <= 108):  # Control Center production contract caps narration at 110 words
+        p.append(f"total narration {words} words (need 80-108)")
     if not sb.get("claims"):
         p.append("no claims/sources")
     elif len({c.get("source") for c in sb["claims"] if c.get("source")}) < 2:

@@ -31,7 +31,7 @@ You may NOT invent new kinds of pictures: the renderer only draws the beats in t
 If the request needs a picture the catalog cannot draw (new object, nicer drawing style, 3D, real footage...),
 return feasible=false and in "reason" say in ONE short Turkish sentence what new drawing would be needed.
 Keep facts true and keep the claims list (you may drop a claim you no longer use; keep >= 2 distinct sources).
-Rules: 85-150 words, sentences <= 16 words, titles <= 22 chars ALL CAPS, 4-7 chapters, first chapter keeps the
+Rules: 85-105 words (hard limit 108), sentences <= 16 words, titles <= 22 chars ALL CAPS, 4-7 chapters, first chapter keeps the
 family's opening beat. Change only what the note asks for; keep everything else identical.
 
 """ + CATALOG + """
