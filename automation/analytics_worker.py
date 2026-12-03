@@ -13,6 +13,7 @@ from typing import Any
 import requests
 
 from control_center_store import ControlCenterStore
+from candidate_planner import performance_potential
 from google_auth import headers
 from review_queue import DEFAULT_DB, utc_now
 
@@ -303,6 +304,30 @@ def collect(store: ControlCenterStore) -> int:
     return count
 
 
+def refresh_performance_scores(store: ControlCenterStore) -> int:
+    """Feed fresh channel results back into production and scheduling priority."""
+    leaders = [dict(row) for row in store.connection.execute(
+        """SELECT j.topic,MAX(a.views) views,MAX(a.average_view_percentage) retention,
+                  MAX(a.likes) likes,
+                  MAX(a.views) / MAX(1.0,julianday('now')-julianday(NULLIF(j.published_at,''))) views_per_day,
+                  CAST(MAX(a.likes)+MAX(a.comments)+MAX(a.shares) AS REAL)/MAX(1,MAX(a.views)) engagement_rate
+           FROM jobs j JOIN analytics_snapshots a ON a.job_id=j.id
+           WHERE a.platform='youtube' AND a.views>0
+           GROUP BY j.id,j.topic ORDER BY views_per_day DESC,views DESC LIMIT 8"""
+    )]
+    rows = store.connection.execute(
+        """SELECT id,topic FROM jobs WHERE channel_key='builtwhys'
+           AND status IN ('draft','rendering','pending_review','approved')"""
+    ).fetchall()
+    for row in rows:
+        store.connection.execute(
+            "UPDATE jobs SET performance_score=? WHERE id=?",
+            (performance_potential(str(row["topic"] or ""), leaders), row["id"]),
+        )
+    store.connection.commit()
+    return len(rows)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
@@ -313,7 +338,8 @@ def main() -> int:
         store = ControlCenterStore(args.db)
         try:
             count = collect(store)
-            store.heartbeat("analytics-worker", detail=f"updated={count}")
+            rescored = refresh_performance_scores(store)
+            store.heartbeat("analytics-worker", detail=f"updated={count}, performance_rescored={rescored}")
         except Exception as exc:
             store.heartbeat("analytics-worker", "error", str(exc))
         finally:

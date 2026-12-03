@@ -1,0 +1,31 @@
+{
+  "template": "room_thermostat",
+  "language": "en-US",
+  "working_title": "Why 30°C doesn't heat a room faster",
+  "fact_sources": [
+    {
+      "claim": "A conventional room thermostat measures room air temperature, calls for heat below its setting, and stops when the setting is reached. Raising the setting does not speed the heating process.",
+      "url": "https://homecomfort-techlit.resideo.com/emeadocuments/pim%20-%20renamed/s42010941-007uk07.pdf"
+    },
+    {
+      "claim": "A wired on/off thermostat can use a switching contact to control a boiler heat call; this is illustrative, not an electrical installation guide.",
+      "url": "https://www.resideo.com/emea/en/products/comfort/thermostats/programmable-thermostats/t3h110a0050-t3-wired-for-western-europe-t3h110a0050/"
+    },
+    {
+      "claim": "A thermistor changes electrical resistance with temperature; this video uses that as a representative digital sensor.",
+      "url": "https://learn.adafruit.com/thermistor"
+    }
+  ],
+  "beats": [
+    {"start": 0, "end": 2, "narration": "Thirty won't heat this room faster.", "visible_action": "Camera pushes toward room thermostat showing room 18 and setpoint 30", "objects": ["room thermostat", "18 degree measured temperature", "30 degree setpoint"]},
+    {"start": 2, "end": 4, "narration": "So what does it do?", "visible_action": "Display fills the frame while the unchanged room temperature stays 18", "objects": ["thermostat display", "18 degree measured temperature"]},
+    {"start": 4, "end": 7, "narration": "The answer hides inside the thermostat.", "visible_action": "Front cover lifts and slides aside to expose the circuit board", "objects": ["front cover", "circuit board"]},
+    {"start": 7, "end": 11, "narration": "A sensor measures the air around it.", "visible_action": "Blue air markers approach the thermistor sensor on the board", "objects": ["air markers", "thermistor sensor"]},
+    {"start": 11, "end": 14, "narration": "A controller compares that reading with your target.", "visible_action": "Signal travels along board traces from sensor to controller chip", "objects": ["sensor", "PCB traces", "controller chip"]},
+    {"start": 14, "end": 18, "narration": "If the room is colder, the relay calls for heat.", "visible_action": "Relay coil energizes and contact closes visibly", "objects": ["relay coil", "moving contact"]},
+    {"start": 18, "end": 22, "narration": "The boiler heats water for the radiator.", "visible_action": "Boiler burner lights and warm water markers travel along the supply pipe", "objects": ["boiler", "water pipe", "radiator"]},
+    {"start": 22, "end": 26, "narration": "The radiator releases that heat into the room.", "visible_action": "Radiator fins glow progressively as water reaches them", "objects": ["radiator fins", "warm room air"]},
+    {"start": 26, "end": 30, "narration": "At your target, it stops. Thirty just runs longer.", "visible_action": "Camera returns to thermostat; relay opens, cover closes, and the screen reads 30", "objects": ["thermostat relay", "front cover", "30 degree display"]}
+  ],
+  "loop_resolution": "The final wide view returns attention to the thermostat setpoint of 30 seen at the opening."
+}

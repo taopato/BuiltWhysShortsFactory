@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#08090b">
   <title>BuiltWhys Control Center</title>
   <link rel="manifest" href="/assets/manifest.webmanifest">
-  <link rel="stylesheet" href="/assets/app.css?v=20260720-2">
+  <link rel="stylesheet" href="/assets/app.css?v=20260726-1">
   <link rel="stylesheet" href="/assets/overrides.css?v=20260719-1">
 </head>
 <body>
@@ -17,6 +17,7 @@
       <button class="nav" data-view="videos">Video Havuzu <span id="reviewBadge" class="badge">0</span></button>
       <button class="nav" data-view="calendar">Yay&#305;n Takvimi</button>
       <button class="nav" data-view="analytics">Analitik</button>
+      <button class="nav" data-view="roomora">Roomora</button>
       <button class="nav" data-view="system">Sistem</button>
       <button class="nav" data-view="settings">Ayarlar</button>
     </nav>
@@ -26,6 +27,10 @@
     <header><div><p class="eyebrow">EVERY DESIGN HAS A REASON</p><h1 id="pageTitle">Genel Bak&#305;&#351;</h1></div><button id="refresh" class="ghost">Yenile</button></header>
     <section id="overview" class="view active">
       <div id="summaryCards" class="stats"></div>
+      <article class="panel production-panel">
+        <div class="panel-head"><div><h2>Şu an üretiliyor</h2><p>Sunucudaki üreticinin canlı çalışma durumu</p></div><span id="productionLive" class="chip pending_review">Kontrol ediliyor</span></div>
+        <div id="currentProduction"></div>
+      </article>
       <div class="split">
         <article class="panel"><div class="panel-head"><h2>S&#305;radaki yay&#305;n</h2><button class="link" data-go="calendar">Takvimi a&#231;</button></div><div id="nextSchedule"></div></article>
         <article class="panel"><div class="panel-head"><h2>Yedek g&#252;venli&#287;i</h2><button class="link" data-go="videos">Havuzu a&#231;</button></div><div id="reserveStatus"></div></article>
@@ -36,6 +41,14 @@
         <input id="videoSearch" type="search" placeholder="Konu veya ba&#351;l&#305;k ara...">
         <select id="languageFilter"><option value="">T&#252;m diller</option><option value="en-US">English</option><option value="tr-TR">T&#252;rk&#231;e</option></select>
         <select id="channelFilter"><option value="builtwhys" selected>BuiltWhys</option><option value="">T&#252;m kanallar</option><option value="wildwhys">WildWhys</option><option value="worldwhys">WorldWhys</option></select>
+        <select id="sortFilter" aria-label="Videoları sırala">
+          <option value="score_desc" selected>En iyi puan</option>
+          <option value="score_asc">En düşük puan</option>
+          <option value="newest">En yeni</option>
+          <option value="oldest">En eski</option>
+          <option value="views_desc">En çok izlenen</option>
+          <option value="title_asc">Başlık A-Z</option>
+        </select>
         <button id="newTopic" class="primary small">Yeni konu</button>
         <span id="poolCount" class="muted"></span>
       </div>
@@ -73,15 +86,40 @@
       <article class="panel"><div class="panel-head"><div><h2>&#304;zleyici &#252;lkeleri</h2><p id="geoStatus" class="muted">Son 90 g&#252;n, YouTube Analytics verisi.</p></div></div><div id="countryBars" class="country-bars"></div><div id="geoNotes" class="analytics-notes"></div></article>
       <article class="panel"><div class="panel-head"><h2>En iyi videolar</h2></div><div class="table-wrap"><table><thead><tr><th>Video</th><th>Platform</th><th>&#304;zlenme</th><th>Be&#287;eni</th><th>Yorum</th><th>Payla&#351;&#305;m</th></tr></thead><tbody id="topVideos"></tbody></table></div></article>
     </section>
+    <section id="roomora" class="view">
+      <article class="panel roomora-hero">
+        <div>
+          <p class="eyebrow">TAKOSWARE</p>
+          <h2>Roomora servis durumu</h2>
+          <p>Canlı ve test API, veritabanı bağlantısı ve fiş okuma servisi.</p>
+        </div>
+        <button id="refreshRoomora" class="primary small">Şimdi kontrol et</button>
+      </article>
+      <div id="roomoraCards" class="stats"></div>
+      <article class="panel">
+        <div class="panel-head"><h2>Ortamlar</h2><span id="roomoraCheckedAt" class="muted"></span></div>
+        <div id="roomoraServices" class="service-list"></div>
+      </article>
+      <article class="panel">
+        <div class="panel-head"><h2>Yayın akışı</h2></div>
+        <p><strong>development</strong> dalı test ortamına, <strong>main</strong> dalı canlı ortama otomatik olarak dağıtılır.</p>
+        <p class="muted">Dağıtımlar sağlık kontrolünden geçmeden trafik yeni sürüme aktarılmaz.</p>
+      </article>
+    </section>
     <section id="system" class="view"><div id="hostCards" class="stats"></div><article class="panel"><div class="panel-head"><h2>Kanal fabrikas&#305;</h2><span class="muted">Kanal bazl&#305; nitelikli aday ve havuz hedefleri.</span></div><div id="factoryChannels" class="service-list"></div></article><article class="panel"><div class="panel-head"><h2>Servisler</h2><span class="muted">Son 90 saniyede heartbeat alan servis sa&#287;l&#305;kl&#305;d&#305;r.</span></div><div id="serviceList" class="service-list"></div></article></section>
     <section id="settings" class="view">
       <article class="panel settings-form"><h2>Otomasyon kurallar&#305;</h2>
+        <label>Minimum onay bekleyen <input id="pendingMinimum" type="number" min="5" max="100"></label>
+        <label>Hedef onay bekleyen <input id="pendingTarget" type="number" min="5" max="120"></label>
         <label>Minimum onayl&#305; yedek <input id="reserveMinimum" type="number" min="1" max="30"></label>
-        <label>Hedef video havuzu <input id="reserveTarget" type="number" min="1" max="50"></label>
+        <label>Hedef onayl&#305; yedek <input id="reserveTarget" type="number" min="1" max="50"></label>
+        <label>Otomatik onay alt puan&#305; <input id="autoApprovalScore" type="number" min="70" max="100"></label>
+        <label>Minimum g&#246;rsel uyum puan&#305; <input id="visualRelevanceMinimum" type="number" min="65" max="100"></label>
         <label>Takvim ufku (g&#252;n) <input id="scheduleHorizon" type="number" min="7" max="90"></label>
         <label class="toggle"><input id="autoFill" type="checkbox"><span></span>Bo&#351; slotlar&#305; yedeklerden doldur</label>
         <label class="toggle"><input id="publishingEnabled" type="checkbox"><span></span>Ger&#231;ek platform yay&#305;nlar&#305;n&#305; etkinle&#351;tir</label>
         <label class="toggle"><input id="telegramNotifications" type="checkbox"><span></span>Telegram ar&#305;za/yay&#305;n bildirimleri</label>
+        <label class="toggle"><input id="storageCleanup" type="checkbox"><span></span>Ar&#351;ivlenen ge&#231;ici dosyalar&#305; temizle</label>
         <p class="warning">Ba&#287;lant&#305; testleri tamamlanmadan ger&#231;ek yay&#305;n se&#231;ene&#287;ini a&#231;ma.</p><button id="saveSettings" class="primary">Ayarlar&#305; kaydet</button>
       </article>
     </section>
@@ -89,7 +127,14 @@
   </main>
   <dialog id="videoDialog"><button class="dialog-close" aria-label="Kapat">&times;</button><div id="videoDetail"></div></dialog>
   <div id="toast" role="status"></div>
-  <script src="/assets/app.js?v=20260719-3" defer></script>
-  <script src="/assets/policy-ui.js?v=20260720-2" defer></script>
+  <link rel="stylesheet" href="/assets/production.css?v=20260726-1">
+  <script src="/assets/app.js?v=20260812-3" defer></script>
+  <script src="/assets/production.js?v=20260726-1" defer></script>
+  <script src="/assets/policy-ui.js?v=20260726-1" defer></script>
+  <style>
+    .roomora-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;background:linear-gradient(135deg,#132f49,#2f6fa8)}
+    .roomora-hero h2,.roomora-hero p{color:#fff}.roomora-hero .eyebrow{color:#cfe4f7}
+    @media(max-width:720px){.roomora-hero{align-items:flex-start;flex-direction:column}}
+  </style>
 </body>
 </html>

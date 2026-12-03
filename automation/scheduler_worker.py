@@ -13,11 +13,13 @@ from review_queue import DEFAULT_DB
 
 def tick(store: ControlCenterStore) -> None:
     created = store.ensure_schedule_horizon()
+    promoted = store.maintain_approved_reserve("builtwhys")
     assigned = store.auto_assign() if store.setting("auto_fill_schedule", "true") == "true" else 0
+    promoted += store.maintain_approved_reserve("builtwhys")
     reserve = store.connection.execute(
         "SELECT COUNT(*) count FROM jobs WHERE status='approved' AND is_reserve=1"
     ).fetchone()["count"]
-    minimum = int(store.setting("reserve_minimum", "6"))
+    minimum = int(store.setting("reserve_minimum", "15"))
     if reserve < minimum:
         last = store.connection.execute(
             "SELECT created_at FROM events WHERE kind='reserve_low' ORDER BY created_at DESC LIMIT 1"
@@ -49,7 +51,7 @@ def tick(store: ControlCenterStore) -> None:
             notify(message, "warning")
     store.heartbeat(
         "scheduler-worker",
-        detail=f"slots+{created}, assigned+{assigned}, reserve={reserve}, visual={visual_reserve}/{visual_minimum}",
+        detail=f"slots+{created}, assigned+{assigned}, promoted+{promoted}, reserve={reserve}, visual={visual_reserve}/{visual_minimum}",
     )
 
 

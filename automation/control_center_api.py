@@ -9,6 +9,7 @@ import secrets
 import shutil
 import sqlite3
 import subprocess
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -153,7 +154,6 @@ class JobPatch(BaseModel):
     hashtags: str | None = None
     language: str | None = None
     platforms: str | None = None
-    quality_score: int | None = Field(None, ge=0, le=100)
     is_reserve: bool | None = None
     youtube_privacy: str | None = None
     channel_key: str | None = None
@@ -215,10 +215,12 @@ def about_page() -> HTMLResponse:
     return _public_page("About", """<h1>BuiltWhys Publisher</h1><div class="card"><p>BuiltWhys creates original,
 short educational videos about why engineered objects are designed the way they are. BuiltWhys Publisher is a
 private, owner-operated workflow for reviewing, scheduling, publishing and measuring those videos.</p><p>No third
-party can create an account or use this application.</p><p><strong>Human approval is mandatory:</strong> every video
-must pass source, asset-license, originality and duplicate checks, and the owner must watch and approve it before it
-can be scheduled.</p></div><h2>Connected publishing services</h2><p>The application uses YouTube API Services to upload
-owner-approved videos to the <a href="https://www.youtube.com/channel/UC_owbRSmCX1dtpXXN5VX3MQ">BuiltWhys channel</a>
+party can create an account or use this application.</p><p><strong>Release controls:</strong> every video must pass
+source, asset-license, originality, visual-relevance, technical and duplicate checks. The owner can approve a video
+manually; when enabled, the private quality-gate workflow can select only candidates that passed all of those checks.
+The owner can reject, revise, unschedule or disable publishing from the private dashboard.</p></div>
+<h2>Connected publishing services</h2><p>The application uses YouTube API Services to upload
+eligible BuiltWhys videos to the <a href="https://www.youtube.com/channel/UC_owbRSmCX1dtpXXN5VX3MQ">BuiltWhys channel</a>
 and retrieve owner-authorized performance data. It also supports owner-authorized Meta publishing and Google Drive
 archives.</p><p><a href="https://www.youtube.com/channel/UC_owbRSmCX1dtpXXN5VX3MQ"><img
 src="/assets/developed-with-youtube.png" alt="Developed with YouTube" style="width:170px;max-width:100%"></a></p>""")
@@ -231,7 +233,7 @@ Publisher application and its use of Google and YouTube API Services.</p><h2>Dat
 explicit OAuth consent, the application accesses the connected YouTube channel identifier, uploaded video identifiers,
 video metadata, upload status and channel/video analytics. It also creates BuiltWhys archive files in Google Drive.
 The application does not request the owner's Google password.</p><h2>How data is used</h2><p>Data is used only to
-upload owner-approved BuiltWhys videos, prevent duplicate publication, display performance reports and archive the
+upload eligible BuiltWhys videos, prevent duplicate publication, display performance reports and archive the
 owner's publication packages. Data is not sold, rented or used for advertising.</p><h2>Storage and sharing</h2><p>OAuth
 credentials and publication records are stored on a private server with restricted access. They are not exposed to
 website visitors. Data is shared only with Google/YouTube and the publishing platforms selected by the owner to perform
@@ -274,13 +276,14 @@ def login(request: Request) -> Any:
     login_values = (allowed, os.environ.get("CONTROL_CENTER_GOOGLE_CLIENT_ID", ""),
                     os.environ.get("CONTROL_CENTER_GOOGLE_CLIENT_SECRET", ""))
     configured = all(login_values) and not any(value.startswith("PENDING_") for value in login_values)
+    login_error = (
+        '<p class="error" role="alert">E-posta veya şifre hatalı. Lütfen tekrar deneyin.</p>'
+        if request.query_params.get("error") == "1" else ""
+    )
     if auth_mode == "basic":
         action = '''<form method="post" action="/auth/login">
         <input type="email" name="email" autocomplete="username" placeholder="E-posta" required>
         <input type="password" name="password" autocomplete="current-password" placeholder="Şifre" required>
-        <label style="display:flex;gap:8px;text-align:left;margin-top:14px;font-size:13px;color:#a9b0bb">
-        <input type="checkbox" required style="width:auto;margin:2px 0 0">I agree to the <a href="/terms">Terms</a>
-        and <a href="/privacy">Privacy Policy</a>.</label>
         <button class="button" type="submit">Giriş yap</button></form>'''
     else:
         action = '<a class="button" href="/auth/google">Google ile giriş yap</a>' if configured else (
@@ -294,7 +297,9 @@ def login(request: Request) -> Any:
 padding:14px;border:1px solid #30343b;border-radius:12px;background:#0a0c10;color:#fff}}.button{{box-sizing:border-box;width:100%;display:block;
 margin-top:20px;padding:14px;border:0;border-radius:12px;background:#fff;color:#111;text-decoration:none;font-weight:700;cursor:pointer}}.error{{color:#ff8b8b}}</style></head>
 <body><main class=\"card\"><div class=\"brand\">BW</div><h1>Control Center</h1>
-<p>Bu panel yalnızca BuiltWhys yöneticisine açıktır.</p>{action}</main></body></html>""")
+<p>Bu panel yalnızca BuiltWhys yöneticisine açıktır.</p>{login_error}{action}
+<p style="font-size:12px">Giriş yaparak <a href="/terms">Kullanım Koşulları</a> ve
+<a href="/privacy">Gizlilik Politikası</a>'nı kabul etmiş olursun.</p></main></body></html>""")
 
 
 @app.post("/auth/login")
@@ -405,13 +410,53 @@ def dashboard() -> dict[str, Any]:
     return result
 
 
+def _roomora_health(url: str, host: str = "") -> dict[str, Any]:
+    started = time.monotonic()
+    try:
+        headers = {"Host": host} if host else {}
+        response = requests.get(url, headers=headers, timeout=5)
+        response.raise_for_status()
+        payload = response.json()
+        return {
+            "status": "ok",
+            "latency_ms": round((time.monotonic() - started) * 1000),
+            "database": payload.get("database"),
+            "detail": payload.get("status", "healthy"),
+        }
+    except (requests.RequestException, ValueError) as exc:
+        return {
+            "status": "error",
+            "latency_ms": round((time.monotonic() - started) * 1000),
+            "detail": str(exc)[:180],
+        }
+
+
+@app.get("/api/roomora/status", dependencies=[Depends(authenticate)])
+def roomora_status() -> dict[str, Any]:
+    gateway = os.environ.get("ROOMORA_GATEWAY_URL", "http://roomora-server-gateway-1")
+    production_host = os.environ.get("ROOMORA_PRODUCTION_HOST", "api.takosware.com")
+    staging_host = os.environ.get("ROOMORA_STAGING_HOST", "testapi.takosware.com")
+    ocr_url = os.environ.get("ROOMORA_OCR_HEALTH_URL", "http://roomora-server-ocr-1:8008/health")
+    production = _roomora_health(f"{gateway}/health", production_host)
+    staging = _roomora_health(f"{gateway}/health", staging_host)
+    ocr = _roomora_health(ocr_url)
+    return {
+        "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "production": production,
+        "staging": staging,
+        "ocr": ocr,
+        "healthy": all(item["status"] == "ok" for item in (production, staging, ocr)),
+    }
+
+
 @app.get("/api/jobs", dependencies=[Depends(authenticate)])
 def jobs(status_filter: str = Query("", alias="status"), q: str = "",
-         language: str = "", channel_key: str = "", view: str = "pending") -> list[dict[str, Any]]:
+         language: str = "", channel_key: str = "", view: str = "pending",
+         sort: str = "score_desc") -> list[dict[str, Any]]:
     if view not in {"pending", "pool", "rejected", "published", "all"}:
         raise HTTPException(status_code=400, detail="unsupported video pool view")
     with store() as data:
-        return data.jobs(status_filter, q, language, channel_key, view)
+        return data.jobs(status_filter, q, language, channel_key, view, sort)
 
 
 @app.get("/api/factory", dependencies=[Depends(authenticate)])
@@ -434,7 +479,10 @@ def factory() -> dict[str, Any]:
                 "reserve_target": int(config.get("reserve_target", 10)),
                 "weekly_publish_target": int(config.get("weekly_publish_target", 5)),
             })
-        return {"channels": channels, "publishing_requires_human_review": True}
+        return {
+            "channels": channels,
+            "approval_policy": "owner_confirmation_or_recorded_automated_quality_gate",
+        }
 
 
 @app.post("/api/jobs", dependencies=[Depends(authenticate)])
@@ -497,11 +545,12 @@ def job_action(job_id: str, request: ActionRequest) -> dict[str, Any]:
                 data.event("info", "reserve", "Video added to reserve", job_id)
                 return result
             if request.action == "unreserve":
-                return data.update_job(job_id, {"is_reserve": False})
+                return data.withdraw_approval(job_id)
             if request.action == "publish_now":
                 job_data = data.queue.get_job(job_id)
-                if job_data["status"] != "approved" or not job_data.get("human_reviewed"):
-                    raise QueueError("only a human-approved video can be queued for immediate publishing")
+                verified = bool(job_data.get("human_reviewed")) or job_data.get("approval_source") == "quality_gate"
+                if job_data["status"] != "approved" or not verified:
+                    raise QueueError("only a verified approved video can be queued for immediate publishing")
                 now = datetime.now(timezone.utc).isoformat(timespec="seconds")
                 existing = data.connection.execute(
                     "SELECT id FROM schedule_entries WHERE job_id=? AND status='planned' ORDER BY scheduled_at LIMIT 1",
@@ -638,12 +687,40 @@ def settings() -> dict[str, str]:
 @app.patch("/api/settings", dependencies=[Depends(authenticate)])
 def patch_settings(patch: SettingPatch) -> dict[str, str]:
     allowed = {
-        "timezone", "reserve_minimum", "reserve_target", "schedule_horizon_days",
+        "timezone", "pending_minimum", "pending_target",
+        "reserve_minimum", "reserve_target", "auto_approval_min_score",
+        "visual_relevance_minimum", "schedule_horizon_days",
         "auto_fill_schedule", "allow_unapproved_fallback", "publishing_enabled",
         "telegram_notifications", "max_publications_per_day",
         "localization_languages", "auto_localize_approved",
+        "published_local_retention_days", "rejected_local_retention_days",
+        "storage_cleanup_enabled",
     }
     with store() as data:
+        merged = {**data.settings(), **{key: str(value) for key, value in patch.values.items()}}
+        numeric_ranges = {
+            "pending_minimum": (5, 100), "pending_target": (5, 120),
+            "reserve_minimum": (1, 50), "reserve_target": (1, 60),
+            "auto_approval_min_score": (70, 100),
+            "visual_relevance_minimum": (65, 100),
+            "schedule_horizon_days": (7, 90),
+            "published_local_retention_days": (1, 365),
+            "rejected_local_retention_days": (1, 90),
+        }
+        for key, (minimum, maximum) in numeric_ranges.items():
+            if key in merged:
+                try:
+                    number = int(merged[key])
+                except ValueError as exc:
+                    raise HTTPException(status_code=400, detail=f"{key} must be a number") from exc
+                if not minimum <= number <= maximum:
+                    raise HTTPException(
+                        status_code=400, detail=f"{key} must be between {minimum} and {maximum}",
+                    )
+        if int(merged["pending_target"]) < int(merged["pending_minimum"]):
+            raise HTTPException(status_code=400, detail="pending_target cannot be below pending_minimum")
+        if int(merged["reserve_target"]) < int(merged["reserve_minimum"]):
+            raise HTTPException(status_code=400, detail="reserve_target cannot be below reserve_minimum")
         for key, value in patch.values.items():
             if key not in allowed:
                 raise HTTPException(status_code=400, detail=f"unsupported setting: {key}")

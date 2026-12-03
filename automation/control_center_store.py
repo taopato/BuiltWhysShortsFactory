@@ -87,8 +87,15 @@ class ControlCenterStore:
             "source_job_id": "TEXT NOT NULL DEFAULT ''",
             "channel_key": "TEXT NOT NULL DEFAULT 'builtwhys'",
             "candidate_score": "INTEGER NOT NULL DEFAULT 0",
+            "performance_score": "INTEGER NOT NULL DEFAULT 0",
             "candidate_report": "TEXT NOT NULL DEFAULT '{}'",
             "revision_note": "TEXT NOT NULL DEFAULT ''",
+            "revision_plan": "TEXT NOT NULL DEFAULT '{}'",
+            "revision_verification": "TEXT NOT NULL DEFAULT '{}'",
+            "visual_relevance_score": "INTEGER NOT NULL DEFAULT 0",
+            "hook_score": "INTEGER NOT NULL DEFAULT 0",
+            "quality_evaluated_at": "TEXT NOT NULL DEFAULT ''",
+            "approval_source": "TEXT NOT NULL DEFAULT ''",
         }
         for name, definition in additions.items():
             if name not in columns:
@@ -204,8 +211,12 @@ class ControlCenterStore:
             )
         defaults = {
             "timezone": "Europe/Istanbul",
-            "reserve_minimum": "6",
-            "reserve_target": "8",
+            "pending_minimum": "25",
+            "pending_target": "30",
+            "reserve_minimum": "15",
+            "reserve_target": "18",
+            "auto_approval_min_score": "85",
+            "visual_relevance_minimum": "78",
             "schedule_horizon_days": "21",
             "auto_fill_schedule": "true",
             "allow_unapproved_fallback": "false",
@@ -214,11 +225,30 @@ class ControlCenterStore:
             "max_publications_per_day": "1",
             "localization_languages": "tr-TR",
             "auto_localize_approved": "false",
+            "published_local_retention_days": "14",
+            "rejected_local_retention_days": "7",
+            "storage_cleanup_enabled": "true",
         }
         for key, value in defaults.items():
             self.connection.execute(
                 "INSERT OR IGNORE INTO settings(key,value,updated_at) VALUES (?,?,?)",
                 (key, value, utc_now()),
+            )
+        if not self.connection.execute(
+            "SELECT 1 FROM settings WHERE key='inventory_policy_version'"
+        ).fetchone():
+            for key, value in {
+                "pending_minimum": "25", "pending_target": "30",
+                "reserve_minimum": "15", "reserve_target": "18",
+            }.items():
+                self.connection.execute(
+                    """INSERT INTO settings(key,value,updated_at) VALUES (?,?,?)
+                       ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at""",
+                    (key, value, utc_now()),
+                )
+            self.connection.execute(
+                "INSERT INTO settings(key,value,updated_at) VALUES ('inventory_policy_version','2',?)",
+                (utc_now(),),
             )
         # Preserve the manually uploaded first Short and never upload it to
         # YouTube a second time. Other legacy approvals become reserve items.
@@ -310,16 +340,14 @@ class ControlCenterStore:
     def update_job(self, job_id: str, fields: dict[str, Any]) -> dict[str, Any]:
         allowed = {
             "title", "topic", "script", "description", "hashtags", "language",
-            "platforms", "quality_score", "is_reserve", "thumbnail_path",
+            "platforms", "is_reserve", "thumbnail_path",
             "metadata_path", "pilot_dir", "decision_note", "youtube_privacy",
-            "story_id", "source_job_id", "channel_key", "candidate_score", "candidate_report",
-            "revision_note",
+            "story_id", "source_job_id", "channel_key", "candidate_score", "performance_score", "candidate_report",
+            "revision_note", "revision_plan", "revision_verification",
         }
         clean = {key: value for key, value in fields.items() if key in allowed}
         if not clean:
             return self.job(job_id)
-        if "quality_score" in clean:
-            clean["quality_score"] = max(0, min(100, int(clean["quality_score"])))
         if "candidate_score" in clean:
             clean["candidate_score"] = max(0, min(100, int(clean["candidate_score"])))
         if "is_reserve" in clean:
@@ -378,11 +406,60 @@ class ControlCenterStore:
         job = self.queue.get_job(job_id)
         report = assess_production(job)
         self.connection.execute(
-            "UPDATE jobs SET technical_score=?,quality_status=?,quality_report=?,quality_score=?,updated_at=? WHERE id=?",
-            (report["score"], report["status"], _json(report), report["score"], utc_now(), job_id),
+            """UPDATE jobs SET technical_score=?,quality_status=?,quality_report=?,quality_score=?,
+               visual_relevance_score=?,hook_score=?,quality_evaluated_at=?,updated_at=? WHERE id=?""",
+            (
+                report["score"], report["status"], _json(report), report["score"],
+                int(report.get("visual_relevance_score") or 0),
+                int(report.get("hook_score") or 0),
+                utc_now(), utc_now(), job_id,
+            ),
         )
         self.connection.commit()
         return report
+
+    def maintain_approved_reserve(self, channel_key: str = "builtwhys") -> int:
+        """Promote only fully verified candidates until the reserve floor is met."""
+        minimum = int(self.setting("reserve_minimum", "15"))
+        score_floor = int(self.setting("auto_approval_min_score", "85"))
+        relevance_floor = int(self.setting("visual_relevance_minimum", "78"))
+        reserve = int(self.connection.execute(
+            """SELECT COUNT(*) count FROM jobs WHERE channel_key=? AND language='en-US'
+               AND status='approved' AND is_reserve=1""",
+            (channel_key,),
+        ).fetchone()["count"])
+        promoted = 0
+        while reserve < minimum:
+            candidate = self.connection.execute(
+                """SELECT id FROM jobs WHERE channel_key=? AND language='en-US'
+                   AND status='pending_review' AND policy_status='pass' AND quality_status='pass'
+                   AND COALESCE(approval_source,'')<>'withdrawn'
+                   AND technical_score>=? AND originality_score>=?
+                   AND visual_relevance_score>=? AND hook_score>=65
+                   ORDER BY (
+                       technical_score*0.30 + originality_score*0.25 +
+                       visual_relevance_score*0.30 + hook_score*0.15
+                   ) DESC, created_at ASC LIMIT 1""",
+                (channel_key, score_floor, score_floor, relevance_floor),
+            ).fetchone()
+            if not candidate:
+                break
+            job_id = str(candidate["id"])
+            self.queue.decide(job_id, "approved", "Automatically approved by verified quality gates")
+            self.connection.execute(
+                """UPDATE jobs SET is_reserve=1,human_reviewed=0,approval_source='quality_gate',
+                   human_review_note='Automated: policy, technical, visual and hook gates passed',
+                   updated_at=? WHERE id=?""",
+                (utc_now(), job_id),
+            )
+            self.event(
+                "info", "auto_approved",
+                "Highest-scoring verified video added to approved reserve", job_id,
+            )
+            reserve += 1
+            promoted += 1
+        self.connection.commit()
+        return promoted
 
     def approve(self, job_id: str, note: str = "Control Center approval",
                 human_confirmed: bool = False) -> dict[str, Any]:
@@ -400,11 +477,32 @@ class ControlCenterStore:
         self.queue.decide(job_id, "approved", note)
         self.connection.execute(
             """UPDATE jobs SET is_reserve=1,human_reviewed=1,human_reviewed_at=?,
-               human_review_note=?,updated_at=? WHERE id=?""",
+               human_review_note=?,approval_source='human',updated_at=? WHERE id=?""",
             (utc_now(), note, utc_now(), job_id),
         )
         self.connection.commit()
         self.event("info", "approved", "Video approved and added to reserve", job_id)
+        return self.job(job_id)
+
+    def withdraw_approval(self, job_id: str, note: str = "Owner withdrew reserve approval") -> dict[str, Any]:
+        """Return an approved reserve video to review without letting auto-approval undo the action."""
+        job = self.queue.get_job(job_id)
+        if job["status"] != "approved":
+            raise QueueError("only an approved video can be withdrawn from reserve")
+        self.connection.execute(
+            """UPDATE jobs SET status='pending_review',is_reserve=0,human_reviewed=0,
+               human_reviewed_at='',human_review_note=?,approval_source='withdrawn',updated_at=?
+               WHERE id=?""",
+            (note, utc_now(), job_id),
+        )
+        self.connection.execute(
+            """UPDATE schedule_entries SET job_id='',source='default',
+               note='Approval withdrawn by owner',updated_at=?
+               WHERE job_id=? AND status='planned'""",
+            (utc_now(), job_id),
+        )
+        self.connection.commit()
+        self.event("info", "approval_withdrawn", note, job_id)
         return self.job(job_id)
 
     def reject(self, job_id: str, note: str) -> dict[str, Any]:
@@ -537,14 +635,19 @@ class ControlCenterStore:
 
     def job(self, job_id: str) -> dict[str, Any]:
         job = self.queue.get_job(job_id)
-        try:
-            job["policy_report"] = json.loads(job.get("policy_report") or "{}")
-        except (TypeError, ValueError, json.JSONDecodeError):
-            job["policy_report"] = {}
-        try:
-            job["quality_report"] = json.loads(job.get("quality_report") or "{}")
-        except (TypeError, ValueError, json.JSONDecodeError):
-            job["quality_report"] = {}
+        for field in (
+            "policy_report", "quality_report", "candidate_report",
+            "revision_plan", "revision_verification",
+        ):
+            try:
+                job[field] = json.loads(job.get(field) or "{}")
+            except (TypeError, ValueError, json.JSONDecodeError):
+                job[field] = {}
+        media_path = Path(str(job.get("video_path") or ""))
+        job["media_available"] = bool(job.get("video_path") and media_path.is_file())
+        job["media_error"] = "" if job["media_available"] else (
+            "Video dosyası henüz hazır değil veya sunucuda bulunamadı."
+        )
         story_id = str(job.get("story_id") or job["id"])
         job["family"] = [dict(row) for row in self.connection.execute(
             """SELECT id,language,title,status,version,parent_job_id,review_action,revision_note,
@@ -576,7 +679,8 @@ class ControlCenterStore:
         return job
 
     def jobs(self, status: str = "", query: str = "", language: str = "",
-             channel_key: str = "", view_filter: str = "") -> list[dict[str, Any]]:
+             channel_key: str = "", view_filter: str = "",
+             sort_order: str = "score_desc") -> list[dict[str, Any]]:
         clauses: list[str] = []
         values: list[Any] = []
         if view_filter == "pending":
@@ -628,6 +732,28 @@ class ControlCenterStore:
                 (item["id"],),
             )]
             result.append(item)
+        def score(item: dict[str, Any]) -> float:
+            candidate = float(item.get("candidate_score") or 0)
+            quality = (
+                float(item.get("technical_score") or item.get("quality_score") or 0) * .30
+                + float(item.get("originality_score") or 0) * .25
+                + float(item.get("visual_relevance_score") or 0) * .30
+                + float(item.get("hook_score") or 0) * .15
+            )
+            candidate = candidate or quality
+            performance = float(item.get("performance_score") or 0)
+            return candidate if performance <= 0 else candidate * .45 + performance * .55
+        sorters = {
+            "score_desc": lambda item: -score(item),
+            "score_asc": lambda item: score(item),
+            "newest": lambda item: str(item.get("created_at") or item.get("updated_at") or ""),
+            "oldest": lambda item: str(item.get("created_at") or item.get("updated_at") or ""),
+            "views_desc": lambda item: (-int((item.get("metrics") or {}).get("views") or 0), -score(item)),
+            "title_asc": lambda item: str(item.get("title") or item.get("topic") or "").casefold(),
+        }
+        if sort_order not in sorters:
+            sort_order = "score_desc"
+        result.sort(key=sorters[sort_order], reverse=sort_order == "newest")
         return result
 
     def schedule(self, job_id: str, scheduled_at: str, platforms: str = DEFAULT_PLATFORMS,
@@ -637,8 +763,9 @@ class ControlCenterStore:
             raise QueueError("only approved videos can be scheduled")
         report = self.refresh_policy(job_id)
         job = self.queue.get_job(job_id)
-        if report["status"] != "pass" or not job.get("human_reviewed"):
-            raise QueueError("video must pass the originality gate and human review before scheduling")
+        verified_approval = bool(job.get("human_reviewed")) or str(job.get("approval_source") or "") == "quality_gate"
+        if report["status"] != "pass" or job.get("quality_status") != "pass" or not verified_approval:
+            raise QueueError("video must pass originality, technical and approval gates before scheduling")
         try:
             parsed = datetime.fromisoformat(scheduled_at.replace("Z", "+00:00"))
         except ValueError as exc:
@@ -731,10 +858,26 @@ class ControlCenterStore:
         self.connection.commit()
         return created
 
-    def auto_assign(self) -> int:
+    def auto_assign(self, max_assignments: int = 1) -> int:
+        """Assign future slots without consuming the protected reserve in one pass.
+
+        One assignment per scheduler tick lets ``maintain_approved_reserve``
+        replenish the floor immediately after each assignment.  The previous
+        ``reserve_count <= reserve_minimum`` guard deadlocked whenever the pool
+        was exactly at its configured target (the normal steady state).
+        """
         assigned = 0
+        now = utc_now()
+        self.connection.execute(
+            """UPDATE schedule_entries SET status='missed',
+               note='Unassigned slot expired before automatic scheduling',updated_at=?
+               WHERE status='planned' AND job_id='' AND scheduled_at<?""",
+            (now, now),
+        )
         entries = self.connection.execute(
-            "SELECT * FROM schedule_entries WHERE status='planned' AND job_id='' ORDER BY scheduled_at"
+            """SELECT * FROM schedule_entries WHERE status='planned' AND job_id=''
+               AND scheduled_at>=? ORDER BY scheduled_at""",
+            (now,),
         ).fetchall()
         used = {
             row["job_id"] for row in self.connection.execute(
@@ -742,14 +885,25 @@ class ControlCenterStore:
             )
         }
         for entry in entries:
+            if assigned >= max(1, int(max_assignments)):
+                break
+            reserve_count = int(self.connection.execute(
+                """SELECT COUNT(*) count FROM jobs WHERE status='approved'
+                   AND is_reserve=1 AND channel_key='builtwhys' AND language='en-US'"""
+            ).fetchone()["count"])
+            if reserve_count <= 0:
+                break
             placeholders = ",".join("?" for _ in used) or "''"
             params: list[Any] = list(used)
             candidate = self.connection.execute(
                 f"""SELECT * FROM jobs WHERE status='approved' AND is_reserve=1
-                    AND policy_status='pass' AND human_reviewed=1
+                    AND policy_status='pass' AND quality_status='pass'
+                    AND (human_reviewed=1 OR approval_source='quality_gate')
                     AND id NOT IN ({placeholders})
-                    ORDER BY technical_score DESC, originality_score DESC,
-                             candidate_score DESC, quality_score DESC, created_at ASC LIMIT 1""", params
+                    ORDER BY performance_score DESC, candidate_score DESC,
+                             visual_relevance_score DESC, hook_score DESC,
+                             technical_score DESC, originality_score DESC,
+                             quality_score DESC, created_at ASC LIMIT 1""", params
             ).fetchone()
             if not candidate:
                 break
@@ -775,6 +929,14 @@ class ControlCenterStore:
         reserve = self.connection.execute(
             "SELECT COUNT(*) count FROM jobs WHERE status='approved' AND is_reserve=1"
         ).fetchone()["count"]
+        pending_ready = self.connection.execute(
+            """SELECT COUNT(*) count FROM jobs WHERE channel_key='builtwhys'
+               AND language='en-US' AND status='pending_review'"""
+        ).fetchone()["count"]
+        pending_pipeline = self.connection.execute(
+            """SELECT COUNT(*) count FROM jobs WHERE channel_key='builtwhys'
+               AND language='en-US' AND status IN ('draft','rendering','revision_requested')"""
+        ).fetchone()["count"]
         next_entry = self.connection.execute(
             """SELECT s.*,j.title,j.topic FROM schedule_entries s LEFT JOIN jobs j ON j.id=s.job_id
                WHERE s.status='planned' ORDER BY s.scheduled_at LIMIT 1"""
@@ -788,7 +950,10 @@ class ControlCenterStore:
         return {
             "counts": counts,
             "reserve": reserve,
-            "reserve_minimum": int(self.setting("reserve_minimum", "6")),
+            "reserve_minimum": int(self.setting("reserve_minimum", "15")),
+            "pending_ready": int(pending_ready),
+            "pending_pipeline": int(pending_pipeline),
+            "pending_minimum": int(self.setting("pending_minimum", "25")),
             "next_schedule": dict(next_entry) if next_entry else None,
             "metrics": dict(latest_metrics),
             "services": [dict(row) for row in self.connection.execute(

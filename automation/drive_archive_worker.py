@@ -4,6 +4,7 @@ import argparse
 import json
 import mimetypes
 import os
+import shutil
 import sqlite3
 import time
 import uuid
@@ -19,6 +20,7 @@ from review_queue import DEFAULT_DB, utc_now
 
 
 ROOT = Path(__file__).resolve().parents[1]
+TERMINAL_STATUSES = {"rejected", "failed"}
 
 
 def ensure_table(store: ControlCenterStore) -> None:
@@ -62,16 +64,157 @@ def upload(path: Path, name: str, parent: str, mime: str | None = None) -> str:
     return str(response.json()["id"])
 
 
+def ensure_drive_capacity(required_bytes: int) -> None:
+    response = requests.get(
+        "https://www.googleapis.com/drive/v3/about",
+        params={"fields": "storageQuota"},
+        headers=headers(),
+        timeout=60,
+    )
+    response.raise_for_status()
+    quota = response.json().get("storageQuota") or {}
+    limit = int(quota.get("limit") or 0)
+    usage = int(quota.get("usage") or 0)
+    reserve = 1024 * 1024 * 1024
+    if limit and limit - usage < required_bytes + reserve:
+        raise RuntimeError(
+            "Google Drive archive paused: less than 1 GiB would remain after this upload"
+        )
+
+
+def _category_folder(store: ControlCenterStore, root_folder: str, status: str) -> str:
+    category = "Rejected and Failed" if status in TERMINAL_STATUSES else "Published"
+    setting_key = (
+        "google_drive_terminal_folder_id"
+        if status in TERMINAL_STATUSES
+        else "google_drive_published_folder_id"
+    )
+    folder_id = store.setting(setting_key)
+    if not folder_id:
+        folder_id = create_folder(category, root_folder)
+        store.set_setting(setting_key, folder_id)
+    return folder_id
+
+
+def _safe_terminal_cleanup(store: ControlCenterStore, job: dict[str, Any]) -> tuple[int, int]:
+    """Delete only archived terminal media that no active job still references."""
+    if str(job.get("status") or "") not in TERMINAL_STATUSES:
+        return 0, 0
+    fields = ("video_path", "manifest_path", "thumbnail_path", "metadata_path", "pilot_dir")
+    clauses: list[str] = []
+    parameters: list[str] = [str(job["id"])]
+    for field in fields:
+        value = str(job.get(field) or "")
+        if value:
+            clauses.append(f"{field}=?")
+            parameters.append(value)
+    active_reference = (
+        store.connection.execute(
+            f"""SELECT 1 FROM jobs WHERE id<>? AND status NOT IN ('failed','rejected')
+                AND ({' OR '.join(clauses)}) LIMIT 1""",
+            parameters,
+        ).fetchone()
+        if clauses
+        else None
+    )
+    if active_reference:
+        # The active sibling remains the owner of the shared local files. The
+        # terminal row is already archived, so detach its local pointers and
+        # continue without deleting the shared media.
+        store.connection.execute(
+            """UPDATE jobs SET video_path='',manifest_path='',thumbnail_path='',
+               metadata_path='',pilot_dir='',updated_at=? WHERE id=?""",
+            (utc_now(), job["id"]),
+        )
+        store.connection.commit()
+        return 0, 0
+
+    allowed_roots = (
+        (ROOT / "automation" / "pilots").resolve(),
+        (ROOT / "storage" / "tasks").resolve(),
+        (ROOT / "storage" / "local_videos").resolve(),
+    )
+    targets: set[Path] = set()
+    pilot_value = str(job.get("pilot_dir") or "")
+    if pilot_value:
+        targets.add(Path(pilot_value).resolve())
+    video_value = str(job.get("video_path") or "")
+    if video_value:
+        video = Path(video_value).resolve()
+        targets.add(video.parent if (ROOT / "storage" / "tasks").resolve() in video.parents else video)
+    for field in ("manifest_path", "thumbnail_path", "metadata_path"):
+        value = str(job.get(field) or "")
+        if value:
+            targets.add(Path(value).resolve())
+
+    removed = bytes_freed = 0
+    for target in sorted(targets, key=lambda item: len(item.parts), reverse=True):
+        if not target.exists() or not any(root == target or root in target.parents for root in allowed_roots):
+            continue
+        try:
+            if target.is_dir():
+                files = [path for path in target.rglob("*") if path.is_file()]
+                bytes_freed += sum(path.stat().st_size for path in files)
+                removed += len(files)
+                shutil.rmtree(target)
+            elif target.is_file():
+                bytes_freed += target.stat().st_size
+                target.unlink()
+                removed += 1
+        except OSError:
+            continue
+    store.connection.execute(
+        """UPDATE jobs SET video_path='',manifest_path='',thumbnail_path='',
+           metadata_path='',pilot_dir='',updated_at=? WHERE id=?""",
+        (utc_now(), job["id"]),
+    )
+    store.connection.commit()
+    return removed, bytes_freed
+
+
+def _record_without_upload(
+    store: ControlCenterStore,
+    job: dict[str, Any],
+    status: str,
+    error: str = "",
+    existing: sqlite3.Row | None = None,
+) -> None:
+    store.connection.execute(
+        """INSERT INTO drive_archives(
+             job_id,folder_id,video_file_id,metadata_file_id,status,error,updated_at
+           ) VALUES (?,?,?,?,?,?,?)
+           ON CONFLICT(job_id) DO UPDATE SET
+             folder_id=excluded.folder_id,video_file_id=excluded.video_file_id,
+             metadata_file_id=excluded.metadata_file_id,status=excluded.status,
+             error=excluded.error,updated_at=excluded.updated_at""",
+        (
+            job["id"],
+            str(existing["folder_id"]) if existing else "",
+            str(existing["video_file_id"]) if existing else "",
+            str(existing["metadata_file_id"]) if existing else "",
+            status,
+            error[:2000],
+            utc_now(),
+        ),
+    )
+    store.connection.commit()
+
+
 def archive(store: ControlCenterStore, job: dict[str, Any]) -> None:
     root_folder = os.environ.get("GOOGLE_DRIVE_FOLDER_ID", "").strip() or store.setting("google_drive_folder_id")
     if not root_folder:
         root_folder = create_folder("BuiltWhys Archive", "")
         store.set_setting("google_drive_folder_id", root_folder)
-    folder = create_folder(f"{job['id']}-{job.get('language','en-US')}", root_folder)
+    ensure_drive_capacity(Path(job["video_path"]).stat().st_size)
+    parent_folder = _category_folder(store, root_folder, str(job.get("status") or ""))
+    folder = create_folder(
+        f"{job['id']}-{job.get('language','en-US')}-{job.get('status','archive')}",
+        parent_folder,
+    )
     package_path = ROOT / "storage" / "archives" / f"{job['id']}-metadata.json"
     package_path.parent.mkdir(parents=True, exist_ok=True)
     package = dict(job)
-    package.pop("video_path", None)
+    package["drive_archive_reason"] = str(job.get("status") or "")
     package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     video_id = upload(Path(job["video_path"]), f"{job['id']}-master.mp4", folder, "video/mp4")
     metadata_id = upload(package_path, "metadata.json", folder, "application/json")
@@ -88,20 +231,78 @@ def archive(store: ControlCenterStore, job: dict[str, Any]) -> None:
         (job["id"], folder, video_id, metadata_id, utc_now()),
     )
     store.connection.commit()
-    store.event("info", "drive_archived", "Published video archived to Google Drive", job["id"], folder_id=folder)
+    removed, freed = _safe_terminal_cleanup(store, job)
+    store.event(
+        "info",
+        "drive_archived",
+        f"{job.get('status','Video')} video archived to Google Drive; "
+        f"{removed} local files and {freed / (1024 * 1024):.1f} MiB removed",
+        job["id"],
+        folder_id=folder,
+    )
+    package_path.unlink(missing_ok=True)
 
 
 def process_once(store: ControlCenterStore) -> bool:
     ensure_table(store)
     row = store.connection.execute(
         """SELECT j.* FROM jobs j LEFT JOIN drive_archives d ON d.job_id=j.id
-           WHERE j.status='published' AND (d.status IS NULL OR d.status='failed')
-           ORDER BY j.published_at LIMIT 1"""
+           WHERE j.status IN ('published','rejected','failed')
+             AND (d.status IS NULL OR d.status='failed')
+           ORDER BY CASE j.status WHEN 'rejected' THEN 0 WHEN 'failed' THEN 1 ELSE 2 END,
+                    j.updated_at LIMIT 1"""
     ).fetchone()
     if not row:
-        return False
+        cleanup_row = store.connection.execute(
+            """SELECT j.* FROM jobs j JOIN drive_archives d ON d.job_id=j.id
+               WHERE j.status IN ('rejected','failed')
+                 AND d.status IN ('archived','skipped_no_media')
+                 AND (j.video_path<>'' OR j.manifest_path<>'' OR j.thumbnail_path<>''
+                      OR j.metadata_path<>'' OR j.pilot_dir<>'')
+               ORDER BY j.updated_at LIMIT 1"""
+        ).fetchone()
+        if not cleanup_row:
+            return False
+        cleanup_job = store.job(cleanup_row["id"])
+        removed, freed = _safe_terminal_cleanup(store, cleanup_job)
+        if removed:
+            store.event(
+                "info",
+                "archived_local_cleanup",
+                f"{removed} archived local files and {freed / (1024 * 1024):.1f} MiB removed",
+                cleanup_job["id"],
+            )
+        return True
     job = store.job(row["id"])
     try:
+        video_path = Path(str(job.get("video_path") or ""))
+        if not video_path.is_file():
+            _record_without_upload(
+                store,
+                job,
+                "skipped_no_media",
+                "No completed local MP4 existed; reproducible intermediates were removed",
+            )
+            removed, freed = _safe_terminal_cleanup(store, job)
+            if removed:
+                store.event(
+                    "info",
+                    "terminal_intermediates_removed",
+                    f"No final MP4; {removed} intermediate files and "
+                    f"{freed / (1024 * 1024):.1f} MiB removed",
+                    job["id"],
+                )
+            return True
+        existing = store.connection.execute(
+            """SELECT d.* FROM drive_archives d JOIN jobs other ON other.id=d.job_id
+               WHERE other.id<>? AND other.video_path=? AND d.status='archived'
+               LIMIT 1""",
+            (job["id"], str(job.get("video_path") or "")),
+        ).fetchone()
+        if existing:
+            _record_without_upload(store, job, "archived", existing=existing)
+            _safe_terminal_cleanup(store, job)
+            return True
         archive(store, job)
     except Exception as exc:
         store.connection.execute(
