@@ -56,6 +56,19 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 
 ## Kayıtlar (en yeni en üstte)
 
+### 2026-12-03 öğleden sonra — Claude (Claude Code)
+- Sunucudaki automation/ kodu repodan ilerideydi: olduğu gibi repoya alındı (`aab0cf3`), sunucu yedeği `automation.bak-20261203-studio`.
+- Studio modu: `originality.py` + `production_quality.py` (manifest `studio_original`; stok şartları sadece orada kalkar).
+  Yeni: `automation/studio_scoring.py` (ölçülen bileşenler + sıralama puanı), `automation/studio_ingest.py` (aktarıcı + otomatik onay).
+  Testler: `test/test_studio_ingest.py` gerçek store/kapılarla uçtan uca (8/8).
+- Canlı: `docker-compose.studio.override.yml` (geri almak için `-f` ile vermemek yeter). Yamalı dosyalar `/opt/builtwhys/automation-studio/`
+  altında, control-center + scheduler'a salt-okunur bağlı; imaj değişmedi. Yeni servisler: `studio-ingest`, `studio-worker` (yalnız yerel katalog, API yok).
+  Komut: `docker compose -f docker-compose.production.yml -f docker-compose.studio.override.yml up -d --no-deps <servis>`.
+- DB: yedek `deploy-backups/approval_queue.pre-studio-20261203.sqlite3`. Ayarlar: `auto_approval_min_score` 85→101 (eski anında-onay kapalı;
+  yerine studio kuralı: sahibi 12 saat dokunmazsa en yüksek sıralı videolar onaylanır, rezerv hedefi 6). `studio_*` ayarları eklendi.
+- Yayın: panel kilidi `publishing_enabled=false` (dokunulmadı). Ortamda `PUBLISH_ENABLED=true`. YouTube yüklemeleri denetim bitene kadar private.
+- Sıradaki: kemer/pompa aileleri (katalog 3 konuyla tükeniyor), eski YouTube videolarının silinmesi (kullanıcı listeyi onaylayacak).
+
 ### 2026-12-03 — Claude (Claude Code)
 - Asansör ailesi (`families/elevator.py`: kuyu, hız regülatörü, fren takozları) ve derinlik görünümü eklendi
   (`bp.py`: shade_rect, soft_shadow, bloom_vignette, dust). Kamera sahne başına hareket ediyor (zoom ≤ 1.12; fazlası başlık/altyazıyla çakışıyor).
