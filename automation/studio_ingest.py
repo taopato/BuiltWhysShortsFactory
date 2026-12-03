@@ -51,6 +51,9 @@ FAMILY_BEATS = {
 }
 OPENERS = {"elev_shaft", "lock_intro", "tape_hook", "airplane", "vessel"}
 DEFAULT_TAGS = ["shorts", "howitworks", "engineering", "science"]
+# A studio row is recognised by its manifest living in a studio job folder. `source_job_id` alone is NOT enough:
+# the legacy pipeline also uses it for localized copies.
+STUDIO_ROW = "source_job_id<>'' AND replace(manifest_path, char(92), '/') LIKE '%/studio/jobs/%/manifest.json'"
 STATUS_BACK = {"approved": "approved", "published": "published", "publish_pending": "approved",
                "rejected": "rejected_by_owner", "failed": "rejected_by_owner"}
 
@@ -189,7 +192,7 @@ def ingest_one(store: ControlCenterStore, studio_jobs: Path, name: str, now: dat
 def _studio_rows(store: ControlCenterStore, statuses: tuple[str, ...]) -> list[dict[str, Any]]:
     marks = ",".join("?" for _ in statuses)
     rows = store.connection.execute(
-        f"SELECT * FROM jobs WHERE source_job_id<>'' AND status IN ({marks}) ORDER BY updated_at DESC", statuses).fetchall()
+        f"SELECT * FROM jobs WHERE {STUDIO_ROW} AND status IN ({marks}) ORDER BY updated_at DESC", statuses).fetchall()
     return [dict(r) for r in rows]
 
 
@@ -278,7 +281,7 @@ def run_once(store: ControlCenterStore, studio_dir: Path, now: datetime | None =
         if not store.settings().get(key):
             store.set_setting(key, value)
     known = {r["source_job_id"] for r in store.connection.execute(
-        "SELECT source_job_id FROM jobs WHERE source_job_id<>''").fetchall()}
+        f"SELECT source_job_id FROM jobs WHERE {STUDIO_ROW}").fetchall()}
     if jobs_dir.is_dir():
         for p in sorted(jobs_dir.iterdir()):
             st = read_json(p / "status.json", {})

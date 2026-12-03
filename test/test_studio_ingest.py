@@ -148,6 +148,15 @@ class IngestTests(unittest.TestCase):
         self.assertEqual(rows["strong"], "approved")
         self.assertEqual(rows["weak"], "pending_review")
 
+    def test_legacy_rows_with_source_job_id_are_never_touched(self):
+        legacy = self.store.queue.create_job("legacy localized copy", "Legacy", "x")
+        self.store.connection.execute(
+            "UPDATE jobs SET source_job_id='abc123', status='pending_review', policy_status='pass', quality_status='pass', "
+            "candidate_score=99, created_at='2026-01-01T00:00:00+00:00' WHERE id=?", (legacy["id"],))
+        self.store.connection.commit()
+        self.run_ingest(datetime.now(timezone.utc) + timedelta(hours=30))
+        self.assertEqual(self.store.queue.get_job(legacy["id"])["status"], "pending_review")
+
 
 if __name__ == "__main__":
     unittest.main()
