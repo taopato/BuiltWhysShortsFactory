@@ -56,6 +56,13 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 
 ## Kayıtlar (en yeni en üstte)
 
+### 2026-12-03 gece (2) — Claude (Claude Code)
+- Panel "Şu an üretiliyor" kutusu studio hattına bağlandı: `/api/studio/progress` (`automation/studio_progress.py`) + yeni `production.js`
+  (adım adım yüzde, kare sayacı, kalan süre, revizyonlar, son işler). Studio `v2/progress.py` + `common.render` kare sayacı yazıyor.
+  Panel dosyaları override ile bağlı: control_center_api.py, studio_progress.py, production.js, index.html (sürüm ?v=20261203-studio).
+- İlk gerçek revizyon (kapı kilidi, "anahtar gerçekçi değil") doğru şekilde `needs_developer` oldu, 0,0156 $. Orijinal incelemeye döndü.
+  Geliştirici işi: `families/locks.py` anahtar çizimi daha gerçekçi (metalik doku, gerçek silüet).
+
 ### 2026-12-03 gece — Claude (Claude Code)
 - Panel revizyonları studio'ya bağlandı. Panelde "Revizyona gönder" + not -> `studio_ingest.handle_revisions` -> `<studio>/revisions/<id>.json`
   -> `studio-worker` (`v2/revise.py`, tek Sonnet çağrısı ~0,02 $ + Haiku doğruluk kontrolü) -> yeni sürüm aynı satıra bağlanır.
