@@ -56,6 +56,12 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 
 ## Kayıtlar (en yeni en üstte)
 
+### 2026-12-03 akşam — Claude (Claude Code)
+- Kullanıcı isteğiyle panel yayın kilidi açıldı: `publishing_enabled=true` (önceden onaylı eski video yoktu; ilk yayınlar yeni studio videoları).
+  Meta ve Google token'ları doğrulandı (200). Platformlar youtube,instagram,facebook. YouTube denetim bitene kadar private yüklenir.
+- YouTube Studio'dan 14 gizli, 0 izlenmeli eski Short kalıcı silindi (kanal 48 → 34). Herkese açık videolara dokunulmadı.
+- Panel kontrolü: control.builtwhys.space/healthz 200; studio video ve kapakları `safe_media` ile sunuluyor.
+
 ### 2026-12-03 öğleden sonra — Claude (Claude Code)
 - Sunucudaki automation/ kodu repodan ilerideydi: olduğu gibi repoya alındı (`aab0cf3`), sunucu yedeği `automation.bak-20261203-studio`.
 - Studio modu: `originality.py` + `production_quality.py` (manifest `studio_original`; stok şartları sadece orada kalkar).
