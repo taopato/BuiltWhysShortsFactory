@@ -27,6 +27,9 @@ FAMILIES = {  # exactly what the beat library draws; anything else is "none" (wi
     "measuring": "ONLY: tape measure with the sliding end hook",
     "engine": "ONLY: one cut-away piston engine cylinder: intake/compression/power/exhaust strokes, valves, spark plug, "
               "piston, connecting rod, crankshaft turning. NOT drawn: whole cars, gearboxes, turbos, electric motors, jets",
+    "gears": "ONLY: spur gears meshing (small turns big: speed traded for force, tooth-count ratios, turn counters), "
+             "a row of gears alternating direction, a two-speed gearbox with a sliding collar (1st/2nd, shifting). "
+             "NOT drawn: bicycles, chains, clutches' friction plates, differentials, planetary gears, whole cars",
     "plumbing": "ONLY: sink drain with a cut-away U-bend trap, water flowing through it, the water left in the bend "
                 "sealing sewer gas out. NOT drawn: toilets' tanks/flush valves, pumps, pipes in walls, water heaters",
 }

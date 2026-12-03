@@ -17,6 +17,7 @@ import families.locks as LK  # noqa
 import families.measuring as ME  # noqa
 import families.elevator as EL  # noqa
 import families.engine as EN  # noqa
+import families.gears as GR  # noqa
 
 LBL = 34  # minimum label size
 
@@ -399,10 +400,32 @@ def b_engine(dr, lt, b, c):
             "whoosh": [e] if mode in ("intake", "exhaust") else []}
 
 
+# ------------------------------------------------------------------ family: gears
+
+def b_gears(dr, lt, b, c):
+    mode = b.get("mode", "ratio")
+    e = c.ev(b)
+    res = {"cam": (1.0 + 0.05 * seg(lt, 0, c.dur), 540, 980)}
+    if mode == "hook":  # the small gear races, the big one crawls; the trade is spelled out at 0.5 s
+        GR.ratio_scene(dr, lt, speed=6.0, highlight=ease(seg(lt, 0.5, 0.9)))
+        res["impacts"] = [0.5]
+    elif mode == "ratio":
+        GR.ratio_scene(dr, lt, highlight=ease(seg(lt, e, e + 0.6)))
+        res["chimes"] = [e]
+    elif mode == "train":
+        GR.train_scene(dr, lt, highlight=ease(seg(lt, e, e + 0.6)))
+    elif mode in ("first", "second"):
+        GR.gearbox_scene(dr, lt, 0.0 if mode == "first" else 1.0)
+    else:  # shift: the collar slides from 1st to 2nd at event_line
+        GR.gearbox_scene(dr, lt, ease(seg(lt, e, e + 1.0)))
+        res["thunks"] = [e + 1.0]
+    return res
+
+
 BEATS = {"lock_intro": b_lock_intro, "lock_pins": b_lock_pins, "lock_turn": b_lock_turn,
          "drain_trap": b_drain_trap,
          "tape_hook": b_tape_hook,
-         "engine": b_engine,
+         "engine": b_engine, "gears": b_gears,
          "elev_shaft": b_elev_shaft, "elev_governor": b_elev_governor, "elev_brake": b_elev_brake,
          "airplane": b_airplane, "window": b_window, "panel": b_panel, "compare": b_compare, "vessel": b_vessel,
          "crack_stop": b_crack_stop, "stat": b_stat, "year": b_year}

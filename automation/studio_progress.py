@@ -19,7 +19,7 @@ WORKER = {"producing": "Video üretiyor", "revising": "Revizyon yapıyor", "idle
           "planning": "Konu planlıyor", "error": "Hata"}
 STALE_SECONDS = 20 * 60
 FAMILY_TR = {"elevator": "asansör", "locks": "kilit", "pressure_shape": "basınç ve şekil", "measuring": "ölçüm",
-             "plumbing": "tesisat", "engine": "motor"}
+             "plumbing": "tesisat", "engine": "motor", "gears": "dişli"}
 REASONS = [  # worker's technical reason -> one plain Turkish sentence for the owner
     ("videos waiting", "Stok dolu, şimdilik yeni video gerekmiyor."),
     ("daily limit", "Bugünkü video sınırı doldu, yarın devam edecek."),
