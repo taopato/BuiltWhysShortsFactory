@@ -31,7 +31,7 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
   `door_lock` ve `tape_hook`. Bunlar bitince worker boşta bekler.
 - **Ücretli mod:** `--topic ... --allow-paid-api` ile çalışır. Tahmini maliyet video başına 0,02–0,04 $,
   ancak **sunucuda henüz bir kez bile denenmedi**.
-- **Sunucu:** v2 sunucuya **kurulmadı**. Sunucudaki studio hâlâ v1 (`builtwhys-studio:1`) ve yayın kilidi kapalı.
+- **Sunucu:** v2 kuruldu (`builtwhys-studio:2`, kod `/opt/builtwhys/studio_pkg/studio`), tek seferlik konteynerle denendi. Worker servisi açık değil, yayın kilidi kapalı.
 - **Commit'leme:** `.claude/` ve `.serena/` klasörleri ile `pytest-cache-files-*` commit'lenmez.
 
 ## Sıradaki iş (öncelik sırasıyla)
@@ -55,6 +55,18 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 ---
 
 ## Kayıtlar (en yeni en üstte)
+
+### 2026-12-03 — Claude (Claude Code)
+- Asansör ailesi (`families/elevator.py`: kuyu, hız regülatörü, fren takozları) ve derinlik görünümü eklendi
+  (`bp.py`: shade_rect, soft_shadow, bloom_vignette, dust). Kamera sahne başına hareket ediyor (zoom ≤ 1.12; fazlası başlık/altyazıyla çakışıyor).
+- v2 sunucuya kuruldu: kod `/opt/builtwhys/studio_pkg/studio` (v1 yedeği `studio.v1-bak-20261203`), imaj `builtwhys-studio:2`
+  (`:1` dokunulmadı). Worker servisi AÇILMADI, production compose değişmedi, yayın kilidi kapalı. Commit `b88ab81`, push yok.
+- Sunucuda tek seferlik konteynerle (`--network none`) `pipeline_v2.py --storyboard v2/examples/elevator_brake.json --job elevator-v3` çalıştı:
+  `ready_for_review`, api_usd 0, auto_qa + hook_qa geçti (34,4 sn, −14,9 LUFS). Çıktı: `D:/BuiltWhys/demos/v3/server-elevator/`.
+- YouTube API denetimi 2026-08-20'de reddedilmişti (Drive erişimi `ytapitest2023@gmail.com`'a verilmedi). Kullanıcı yeniden başvurdu; cevap bekleniyor.
+  Denetim onaylanana kadar API yüklemeleri gizli kalır. Bunu kodla aşmaya çalışma.
+- Bilinen küçük kusurlar: fren bölümünde "GUIDE RAIL" etiketi başlık şeridine yakın; kapanışta tagline soluk sahneyle üst üste biniyor.
+- Sıradaki: emniyet kemeri ve benzin pompası aileleri, konu havuzu + puanlama, sonra worker'ı havuza bağlama (kullanıcı onayıyla).
 
 ### 2026-12-01 — Claude (sohbet, Opus)
 - Repoyu inceledim. Codex 30.11 akşamı şunları eklemiş: `hook_qa.py`, `families/measuring.py`,
