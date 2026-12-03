@@ -62,6 +62,18 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 
 ## Kayıtlar (en yeni en üstte)
 
+### 2026-12-03 akşam — Claude (Claude Code, Codex'ten devraldı)
+- Codex'in üç commit'i incelendi, testleri geçiyor; canlıya alındı (ucuz doğruluk yaması, drain ailesi, bütçe tavanı).
+- Lavabo (plumbing) otomatik hatta: `local_catalog` + aktarıcı + konu havuzu. Sunucuda üretildi: `local-drain-trap-v3`
+  -> panel `98e37d91befa`, sıra 92, kapılar pass. Test `test_studio_drain` buna göre güncellendi (sahip incelemesine gider).
+- Konu havuzu: model artık yapılmış videoların neyi anlattığını ve durdurulan aileleri görüyor; mezura ve kilit durduruldu
+  (`topic_feedback.jsonl`, sohbetteki sahip tercihi). Havuz: lomboz camı, klozette kalan su, kanat yakıt deposu.
+- Ücretli senaryo yolu canlıda hiç video üretemedi (bugün ~0,22 $): asansör=factcheck kesildi, tank/delik=eski tam
+  fact_repair kesildi, lomboz=Claude cevabı sarılmış JSON olarak geldi (en olası). Düzeltme: `unwrap`, ham cevap
+  `raw_<step>.txt` iş klasörüne, günde en fazla 2 başarısız ücretli deneme. Ortam tavanları kodla eşitlendi (0,06/0,25/4,00).
+- Sıradaki: yarın ilk ücretli denemenin `raw_storyboard.txt` dosyasına bak; geçerse havuz akar. Ardından veri listesindeki
+  aileler (piston, türbin, zımba, kilitli somun, şanzıman).
+
 ### 2026-12-03 — Codex (bütçe sınırı)
 - Canlı worker salt okunur kontrolde `idle`; harcama 0,171903 $, video ortam sınırı 0,10 $.
 - `llm.py` ortam ayarları video/gün/ay sınırlarını 0,06/0,25/4,00 $ üzerine çıkaramıyor; daha düşük değer kabul ediyor.
