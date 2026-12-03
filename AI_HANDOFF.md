@@ -62,6 +62,17 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 
 ## Kayıtlar (en yeni en üstte)
 
+### 2026-12-03 gece (3) — Claude (Claude Code)
+- Sahip: asansörü onayladı; kilit, uçak penceresi, lavabo reddedildi (konu). İstek: stokta sürekli 20-25 video.
+- Hata: panel Reddet manifest_path'i temizliyor; retler havuza ulaşmıyordu. Düzeltildi (`_rejected_studio_rows`), test var.
+- Stok hedefi 25: `BW_READY_TARGET=25`, `studio_reserve_target=25`, `studio_stock_target=25`, günde 6 video.
+- Panel sadeleşti: tek cümle durum + stok çubuğu + sıradaki 3 konu; ayrıntılar katlanır (`production.js`, `studio_progress.plain_reason`).
+- Yeni aile `engine` (4 zamanlı motor kesiti, gerçek krank kinematiği). Sunucuda üretildi: `local-engine-four-stroke-v4`,
+  panel `68cc482344a6`, sıra 94, kapılar pass. Kelime sınırı panelle eşitlendi (<=108; v3 114 kelimeyle takılmıştı).
+  Sistemin teknik retleri `[system]` notuyla, konu geri bildirimi sayılmaz.
+- Darboğaz: çizim aileleri. Havuzda 3 çizilebilir konu. Sıradaki aileler (talep sırası): karşı ağırlıklı köprü/kaldıraç,
+  kilitli somun/diş, zımba (yay-kol), şanzıman/dişli, emniyet kemeri. Ücretli yol yarın 2 denemeyle yeniden sınanacak (`raw_*.txt`).
+
 ### 2026-12-03 akşam — Claude (Claude Code, Codex'ten devraldı)
 - Codex'in üç commit'i incelendi, testleri geçiyor; canlıya alındı (ucuz doğruluk yaması, drain ailesi, bütçe tavanı).
 - Lavabo (plumbing) otomatik hatta: `local_catalog` + aktarıcı + konu havuzu. Sunucuda üretildi: `local-drain-trap-v3`
