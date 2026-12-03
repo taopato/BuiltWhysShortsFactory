@@ -14,7 +14,7 @@ Steps (resumable; each skips if its output exists):
   8 auto_qa.json      measured quality gate                                                      ($0)
   -> status.json: ready_for_review | rejected_auto (with reasons) | waiting_budget | failed
 """
-import argparse, datetime, ipaddress, json, os, re, socket, subprocess, sys, traceback, urllib.parse, urllib.request
+import argparse, copy, datetime, json, os, re, subprocess, sys, traceback
 from pathlib import Path
 
 V2 = os.path.dirname(os.path.abspath(__file__))
@@ -23,6 +23,7 @@ sys.path.insert(0, V2)
 sys.path.insert(0, STUDIO)
 import llm  # noqa: E402
 import progress  # noqa: E402
+from sandbox import fetch_public  # noqa: E402
 from catalog import validate  # noqa: E402
 import prompts as P  # noqa: E402
 
@@ -40,26 +41,12 @@ def status(job, state, **kw):
           flush=True)
 
 
-def public_url(url):
-    u = urllib.parse.urlparse(url)
-    if u.scheme not in ("http", "https") or not u.hostname:
-        return False
-    try:
-        for fam, _, _, _, addr in socket.getaddrinfo(u.hostname, None):
-            ip = ipaddress.ip_address(addr[0])
-            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
-                return False
-    except OSError:
-        return False
-    return True
-
-
 def excerpt(url, limit=2500):
-    if not public_url(url):
-        return "(skipped: not a public URL)"
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 BuiltWhysFactCheck"})
-        html = urllib.request.urlopen(req, timeout=15).read(600_000).decode("utf-8", "ignore")
+        raw = fetch_public(url, {"User-Agent": "Mozilla/5.0 BuiltWhysFactCheck"}, timeout=15, max_bytes=600_000)
+        if raw.startswith((b"%PDF-", b"PK\x03\x04")):
+            return "(skipped: source requires document extraction)"
+        html = raw.decode("utf-8", "ignore")
         txt = re.sub(r"<script.*?</script>|<style.*?</style>", " ", html, flags=re.S)
         txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", txt))
         return txt[:limit]
@@ -97,24 +84,71 @@ def step_storyboard(job, topic):
 def step_factcheck(job, sb):
     p = os.path.join(job, "factcheck.json")
     if os.path.exists(p):
-        return sb
-    src = "\n\n".join(f"[{i + 1}] {c['source']}\n{excerpt(c['source'])}" for i, c in enumerate(sb.get("claims", [])[:3]))
-    script = "\n".join(lines_of(sb)) + "\nCLAIMS: " + json.dumps(sb.get("claims", []))
-    fc = llm.parse_json(llm.ask(P.FACTCHECK, f"SCRIPT:\n{script}\n\nSOURCES:\n{src}", model=llm.HAIKU, max_tokens=1500,
-                                job=job, step="factcheck"))
-    if not fc.get("ok"):
-        sb = llm.parse_json(llm.ask(P.REPAIR, json.dumps({"problems": fc.get("issues", []), "storyboard": sb}),
-                                    max_tokens=3200, job=job, step="fact_repair"))
-        if validate(sb):
-            raise ValueError("storyboard invalid after fact repair")
-        fc = llm.parse_json(llm.ask(P.FACTCHECK, "SCRIPT:\n" + "\n".join(lines_of(sb)) + f"\n\nSOURCES:\n{src}",
-                                    model=llm.HAIKU, max_tokens=1500, job=job, step="factcheck2"))
-        if not fc.get("ok"):
-            json.dump(fc, open(p + ".failed", "w"), indent=2)
-            raise ValueError("fact-check failed twice")
-        json.dump(sb, open(os.path.join(job, "storyboard.json"), "w"), indent=2)
-    json.dump(fc, open(p, "w"), indent=2)
+        if json.loads(Path(p).read_text(encoding="utf-8")).get("ok") is True:
+            return sb
+        raise ValueError("cached fact-check did not pass")
+
+    urls = list(dict.fromkeys(c["source"] for c in sb.get("claims", []) if c.get("source")))
+    sources = [(url, excerpt(url)) for url in urls[:3]]
+    available = [(url, body) for url, body in sources
+                 if len(body.split()) >= 20 and not body.startswith(("(could not", "(skipped"))]
+    if len(available) < 2:
+        report = {"ok": False, "reason": "fewer than two readable source excerpts",
+                  "source_count": len(available)}
+        Path(p + ".failed").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        raise ValueError(report["reason"])
+    src = "\n\n".join(f"{url}\n{body}" for url, body in available)
+
+    def check(candidate, step):
+        payload = {"lines": dict(enumerate(lines_of(candidate))), "claims": candidate["claims"],
+                   "visuals": [ch["beat"] for ch in candidate["chapters"]]}
+        return llm.parse_json(llm.ask(P.FACTCHECK_PATCH, f"SCRIPT:\n{json.dumps(payload)}\n\nSOURCES:\n{src}",
+                                    model=llm.HAIKU, max_tokens=1500, job=job, step=step))
+
+    def diagnostic(filename, value):
+        Path(job, filename).write_text(json.dumps(value, indent=2), encoding="utf-8")
+
+    fc = check(sb, "factcheck")
+    diagnostic("factcheck.first.json", fc)
+    if fc.get("ok") is not True:
+        try:
+            revised = apply_narration_edits(sb, fc.get("edits"))
+        except ValueError as exc:
+            diagnostic("factcheck.json.failed", {"ok": False, "reason": str(exc), "review": fc})
+            raise
+        fc = check(revised, "factcheck2")
+        if fc.get("ok") is not True:
+            diagnostic("factcheck.json.failed", fc)
+            raise ValueError("fact-check failed after one narration patch")
+        sb = revised
+        diagnostic("storyboard.json", sb)
+    diagnostic("factcheck.json", fc)
     return sb
+
+
+def apply_narration_edits(sb, edits):
+    """Accept only bounded edits to existing narration; preserve scene positions and claims."""
+    if not isinstance(edits, list) or not 1 <= len(edits) <= 3:
+        raise ValueError("fact-check requires more than a bounded narration correction")
+    candidate = copy.deepcopy(sb)
+    refs = [(ch["lines"], i) for ch in candidate["chapters"] for i in range(len(ch["lines"]))]
+    refs.append((candidate["closer"], "line"))
+    seen = set()
+    for edit in edits:
+        if not isinstance(edit, dict) or set(edit) != {"index", "text"}:
+            raise ValueError("invalid fact-check edit shape")
+        i, line = edit["index"], edit["text"]
+        if type(i) is not int or not 0 <= i < len(refs) or i in seen:
+            raise ValueError("invalid or repeated narration index")
+        if not isinstance(line, str) or not line.strip() or len(line) > 250 or "\n" in line:
+            raise ValueError("invalid narration replacement")
+        target, key = refs[i]
+        target[key] = line.strip()
+        seen.add(i)
+    problems = validate(candidate)
+    if problems:
+        raise ValueError("invalid narration patch: " + "; ".join(problems[:4]))
+    return candidate
 
 
 def run(cmd, **kw):

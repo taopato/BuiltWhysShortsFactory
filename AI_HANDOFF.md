@@ -20,23 +20,27 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 
 ## Şu anki durum (her kayıtta güncelle)
 
-- **Dal:** `feature/studio`. Push edilmedi; son commit `32a5ed4`, v2 dosyaları henüz commit'lenmedi.
+- **Dal:** `feature/studio`. Devralma anındaki son commit `4d3665c`; Codex değişiklikleri yerelde.
 - **Mimari (v2):** Önce ses, sonra görüntü. Claude yalnızca storyboard JSON'u yazar;
   sahneler `studio_pkg/studio/v2/beats.py` içindeki parametrik beat kütüphanesinden kurulur.
   - Kalite kapıları: `hook_qa` (açılış hareketi/kontrast) ve `auto_qa` (LUFS, donma, format). İkisi de API'siz çalışır.
-  - Aileler: `pressure_shape`, `locks`, `measuring` (şerit metre).
+  - Aileler: `pressure_shape`, `locks`, `measuring` (şerit metre) ve `elevator`.
   - Ses: Kokoro `am_michael`.
 - **Ücretsiz mod (varsayılan):** Worker `BW_ALLOW_PAID_API=1` olmadan sadece
   `local_catalog.py` içindeki onaylı şablonları üretir. Şu an iki şablon var:
   `door_lock` ve `tape_hook`. Bunlar bitince worker boşta bekler.
-- **Ücretli mod:** `--topic ... --allow-paid-api` ile çalışır. Tahmini maliyet video başına 0,02–0,04 $,
-  ancak **sunucuda henüz bir kez bile denenmedi**.
-- **Sunucu:** v2 kuruldu (`builtwhys-studio:2`, kod `/opt/builtwhys/studio_pkg/studio`), tek seferlik konteynerle denendi. Worker servisi açık değil, yayın kilidi kapalı.
+- **Ücretli mod:** 3 Aralık'ta canlı worker'da denendi. Araştırma/worker harcaması devralma kontrolünde 0,171903 $;
+  son ücretli üretimler tamamlanmadı. Claude aktarımına göre canlı tavanlar 0,10 $/video, 0,30 $/gün, 4 $/ay; Codex değiştirmedi.
+- **Sunucu:** studio-worker, studio-research ve studio-ingest çalışıyor. Worker “no drawable topic above the score floor” durumunda.
+  Yayın ayarı bu devirde değiştirilmedi. Yeni doğruluk düzeltmesi henüz sunucuda değil.
 - **Commit'leme:** `.claude/` ve `.serena/` klasörleri ile `pytest-cache-files-*` commit'lenmez.
 
 ## Sıradaki iş (öncelik sırasıyla)
 
-1. **Sunucuya v2 kurulumu (Claude Code ya da Codex, PowerShell + SSH `benim-sunucum`).**
+1. **Güncel öncelik:** Kaynakları doğrulanmış, mevcut çizimlerle gerçekten gösterilebilir bir aday seç; ücretli tekrar
+   kuyruğu oluşturma. Yeni sözleşmeyi önce test ortamında doğrula. Eski kurulum adımları aşağıda referans olarak duruyor.
+
+   **Geçmiş ilk kurulum (tamamlandı; tekrarlama):**
    Kaynak artık repo: `studio_pkg/studio/` (D:\ klasörü yalnızca eski kopya).
    a. Repodaki v2 değişikliklerini `feature/studio` dalına commit'le (push yapma).
    b. `studio_pkg/studio/` klasörünü sunucuya, studio konteynerinin kullandığı yere kopyala ve imajı gerekiyorsa yeniden derle.
@@ -55,6 +59,16 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 ---
 
 ## Kayıtlar (en yeni en üstte)
+
+### 2026-12-03 — Codex
+- Devralma: canlı üç Studio servisi çalışıyor, worker çizilebilir aday bulamadığı için bekliyor.
+- Yerel düzeltme: doğruluk hatasında pahalı tam storyboard yazımı kaldırıldı. Haiku en çok 3 mevcut anlatım
+  satırına yama önerebilir; çizim ve kaynaklar sabit, ikinci doğruluk kontrolü zorunlu. Okunabilir 2 kaynak
+  yoksa ücretli doğruluk çağrısı yapılmaz. Başarısızlığın gerekçesi iş klasörüne yazılır.
+- Hedefli 5 deterministik test geçti (sahte API); yerel Studio testleri 8/8 ve konu motoru 6/6 geçti.
+  Canlı worker salt okunur kontrolde beklemede, harcama 0,171903 $ ve video tavanı 0,10 $. Canlıya dağıtım,
+  servis değişikliği ve ücretli çağrı yapılmadı.
+- Sıradaki: yeni, kaynaklı ve çizilebilir aday; yalıtılmış tek deneme ve gerçek maliyet ölçümü.
 
 ### 2026-12-03 gece (2) — Claude (Claude Code)
 - Panel "Şu an üretiliyor" kutusu studio hattına bağlandı: `/api/studio/progress` (`automation/studio_progress.py`) + yeni `production.js`
