@@ -118,9 +118,9 @@ def assess_production(job: dict[str, Any]) -> dict[str, Any]:
           f"Metadata contains {len(hashtags)} hashtags; target is {MIN_HASHTAGS}-{MAX_HASHTAGS}", 6, False)
 
     video_path = Path(str(job.get("video_path") or ""))
-    brand_layout_path = video_path.with_name(f"{video_path.stem}.brand-layout.json")
     brand_layout: dict[str, Any] = {}
-    if brand_layout_path.is_file():
+    brand_layout_path = video_path.with_name(f"{video_path.stem}.brand-layout.json") if video_path.name else None
+    if brand_layout_path is not None and brand_layout_path.is_file():
         try:
             brand_layout = json.loads(brand_layout_path.read_text(encoding="utf-8"))
         except (OSError, ValueError, json.JSONDecodeError):

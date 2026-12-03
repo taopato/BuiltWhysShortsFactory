@@ -20,11 +20,11 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 
 ## Şu anki durum (her kayıtta güncelle)
 
-- **Dal:** `feature/studio`. Devralma anındaki son commit `4d3665c`; Codex değişiklikleri yerelde.
+- **Dal:** `feature/studio`. Doğruluk yaması `be9c692`; lavabo ailesi ayrı inceleme adayıdır.
 - **Mimari (v2):** Önce ses, sonra görüntü. Claude yalnızca storyboard JSON'u yazar;
   sahneler `studio_pkg/studio/v2/beats.py` içindeki parametrik beat kütüphanesinden kurulur.
   - Kalite kapıları: `hook_qa` (açılış hareketi/kontrast) ve `auto_qa` (LUFS, donma, format). İkisi de API'siz çalışır.
-  - Aileler: `pressure_shape`, `locks`, `measuring` (şerit metre) ve `elevator`.
+  - Aileler: `pressure_shape`, `locks`, `measuring` (şerit metre) ve `elevator`; `plumbing` yerelde, otomatik katalog dışında.
   - Ses: Kokoro `am_michael`.
 - **Ücretsiz mod (varsayılan):** Worker `BW_ALLOW_PAID_API=1` olmadan sadece
   `local_catalog.py` içindeki onaylı şablonları üretir. Şu an iki şablon var:
@@ -37,8 +37,9 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 
 ## Sıradaki iş (öncelik sırasıyla)
 
-1. **Güncel öncelik:** Kaynakları doğrulanmış, mevcut çizimlerle gerçekten gösterilebilir bir aday seç; ücretli tekrar
-   kuyruğu oluşturma. Yeni sözleşmeyi önce test ortamında doğrula. Eski kurulum adımları aşağıda referans olarak duruyor.
+1. **Güncel öncelik:** `drain_trap.json` lavabo pilotunu kullanıcı incelemesine ver. Onay olmadan otomatik kataloğa
+   veya canlı kuyruğa alma. Yeni ücretli doğruluk sözleşmesini ayrı bir testte ölç; eski başarısız kuyruğu topluca açma.
+   Eski kurulum adımları aşağıda referans olarak duruyor.
 
    **Geçmiş ilk kurulum (tamamlandı; tekrarlama):**
    Kaynak artık repo: `studio_pkg/studio/` (D:\ klasörü yalnızca eski kopya).
@@ -68,7 +69,11 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 - Hedefli 5 deterministik test geçti (sahte API); yerel Studio testleri 8/8 ve konu motoru 6/6 geçti.
   Canlı worker salt okunur kontrolde beklemede, harcama 0,171903 $ ve video tavanı 0,10 $. Canlıya dağıtım,
   servis değişikliği ve ücretli çağrı yapılmadı.
-- Sıradaki: yeni, kaynaklı ve çizilebilir aday; yalıtılmış tek deneme ve gerçek maliyet ölçümü.
+- Havuzun wishlist'inden lavabo sifonu seçildi: `families/drain.py`, kesit ve su mührü animasyonu, iki Oatey kaynağı.
+  İzole ağsız render geçti: 33,1 sn, 1080×1920, 30 fps, açılış ve son QA geçti, API 0 $.
+  Video: `D:/BuiltWhys/demos/v3/BuiltWhys-Lavabo-Sifonu.mp4`. Worker ve yayın kuyruğu değişmedi.
+- Panelde boş video yolu açılış düzeni kontrolünü çökertmiyor; hedefli regresyon geçti. Tam paket 59 test,
+  4 mevcut hata kaldı (2 takvim kapısı, 2 özgünlük puan beklentisi).
 
 ### 2026-12-03 gece (2) — Claude (Claude Code)
 - Panel "Şu an üretiliyor" kutusu studio hattına bağlandı: `/api/studio/progress` (`automation/studio_progress.py`) + yeni `production.js`

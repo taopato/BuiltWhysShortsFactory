@@ -355,7 +355,16 @@ def b_elev_brake(dr, lt, b, c):
             "ticks": [(e + 0.7, e + 1.6)], "beds": [(e + 0.7, e + 1.7, 0.45)]}
 
 
+def b_drain_trap(dr, lt, b, c):
+    from families.drain import draw_drain
+    mode = b["mode"]
+    draw_drain(dr, mode, lt)
+    return {"cam": (1.0 + .10 * ease(seg(lt, 0, c.dur)), 520, 925),
+            "clicks": [.3, .76, 1.23] if mode in ("hook", "flow") else [.8]}
+
+
 BEATS = {"lock_intro": b_lock_intro, "lock_pins": b_lock_pins, "lock_turn": b_lock_turn,
+         "drain_trap": b_drain_trap,
          "tape_hook": b_tape_hook,
          "elev_shaft": b_elev_shaft, "elev_governor": b_elev_governor, "elev_brake": b_elev_brake,
          "airplane": b_airplane, "window": b_window, "panel": b_panel, "compare": b_compare, "vessel": b_vessel,

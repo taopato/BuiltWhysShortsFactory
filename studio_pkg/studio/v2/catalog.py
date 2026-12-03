@@ -20,6 +20,8 @@ CATALOG = """BEATS (family: pressure_shape + generic). One beat per chapter. Par
     key "none" only), event_line: int (key goes in), result_line: int (wrong: pins jam, CAN'T TURN; right: ALL ON ONE LINE)}
 - lock_turn: front view, the cylinder turns and the cam pulls the bolt out of the door frame. {}
     Locks family: explain the mechanism only, never picking/bumping/bypassing.
+- drain_trap: plumbing family. Sink, cutaway U-bend, water flow and retained water seal.
+    {mode: "hook"|"flow"|"hold"|"seal"|"answer"}; use hook, flow, hold, seal in that order.
 - elev_shaft: HOOK ONLY (elevator family). Cut-away elevator shaft; at event_line every rope snaps, the car drops about 2 m and
     the safety gear catches it (speed readout, red flash). {event_line: int}
 - elev_governor: speed governor wheel with flyweights that swing out as the car speeds up; past the trip limit a jaw locks
@@ -32,6 +34,7 @@ CATALOG = """BEATS (family: pressure_shape + generic). One beat per chapter. Par
 
 
 SCHEMA = {
+    "drain_trap": {"mode": ("hook", "flow", "hold", "seal", "answer")},
     "tape_hook": {"mode": ("hook", "pull", "push", "zero")},
     "airplane": {"windows": ("round", "square"), "highlight": bool, "inflate": bool, "cycles_counter": bool,
                  "crack": bool, "event_line": int, "label": 28, "stat": dict, "stat_line": int, "counter_label": 26},
@@ -60,16 +63,21 @@ def validate(sb):
     pressure = {"airplane", "window", "panel", "compare", "vessel", "crack_stop"}
     locks = {"lock_intro", "lock_pins", "lock_turn"}
     elevator = {"elev_shaft", "elev_governor", "elev_brake"}
-    allowed = {"pressure_shape": pressure, "locks": locks, "measuring": {"tape_hook"}, "elevator": elevator}.get(family, set())
+    allowed = {"pressure_shape": pressure, "locks": locks, "measuring": {"tape_hook"},
+               "elevator": elevator, "plumbing": {"drain_trap"}}.get(family, set())
     if not allowed:
         p.append("unsupported visual family")
-    openings = {"locks": {"lock_intro"}, "pressure_shape": pressure, "measuring": {"tape_hook"}, "elevator": {"elev_shaft"}}
+    openings = {"locks": {"lock_intro"}, "pressure_shape": pressure, "measuring": {"tape_hook"},
+                "elevator": {"elev_shaft"}, "plumbing": {"drain_trap"}}
     if ch and ch[0].get("beat", {}).get("type") not in openings.get(family, set()):
         p.append("first chapter must show the topic's mechanism, not a generic card")
     if family == "measuring":
         modes = [c.get("beat", {}).get("mode") for c in ch]
         if modes != ["hook", "pull", "push", "zero"]:
             p.append("tape episode must show the movement, pull, push, and zero reference in order")
+    if family == "plumbing":
+        if [c.get("beat", {}).get("mode") for c in ch] != ["hook", "flow", "hold", "seal"]:
+            p.append("drain episode must show the sink, flow, retained water, and seal in order")
     if not (4 <= len(ch) <= 7):
         p.append(f"need 4-7 chapters, got {len(ch)}")
     words = 0
