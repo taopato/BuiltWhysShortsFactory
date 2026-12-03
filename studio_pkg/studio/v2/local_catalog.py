@@ -3,7 +3,8 @@
 # Only storyboards the owner has seen and accepted are eligible for automatic selection.
 LOCAL_TOPICS = (("local-elevator-v3", "elevator_brake.json"),
                 ("local-door-lock-v3", "door_lock.json"),
-                ("local-airplane-windows-v3", "airplane_windows.json"))
+                ("local-airplane-windows-v3", "airplane_windows.json"),
+                ("local-drain-trap-v3", "drain_trap.json"))
 
 
 def choose(jobs):

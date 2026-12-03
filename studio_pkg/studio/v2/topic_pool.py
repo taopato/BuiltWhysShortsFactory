@@ -25,6 +25,8 @@ FAMILIES = {  # exactly what the beat library draws; anything else is "none" (wi
     "pressure_shape": "ONLY: airliner side view with windows, window close-ups, skin panels under tension with round vs "
                       "square holes, fatigue cracks at sharp corners, crack-stop holes, box vs cylinder vs sphere vessels",
     "measuring": "ONLY: tape measure with the sliding end hook",
+    "plumbing": "ONLY: sink drain with a cut-away U-bend trap, water flowing through it, the water left in the bend "
+                "sealing sewer gas out. NOT drawn: toilets' tanks/flush valves, pumps, pipes in walls, water heaters",
 }
 MIN_SCORE = 55
 PER_FAMILY = 2      # our families are narrow: more than 2 ideas per family are the same video reworded

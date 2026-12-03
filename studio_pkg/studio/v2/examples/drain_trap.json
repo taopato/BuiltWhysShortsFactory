@@ -1,24 +1,104 @@
 {
-  "topic_label": "SINK DRAIN",
-  "family": "plumbing",
-  "chapters": [
-    {"chip": "", "title": "WHY THIS BEND?", "accent": ["BEND"],
-     "lines": ["Why does your sink drain take a detour?", "That bend is there to keep something out."],
-     "beat": {"type": "drain_trap", "mode": "hook"}},
-    {"chip": "PART 1 · FLOW", "title": "WATER GOES THROUGH", "accent": ["THROUGH"],
-     "lines": ["Watch what happens when the tap runs.", "Water goes down, around the bend, and out through the pipe."],
-     "beat": {"type": "drain_trap", "mode": "flow"}},
-    {"chip": "PART 2 · THE BEND", "title": "NOT ALL OF IT", "accent": ["NOT"],
-     "lines": ["Turn off the tap and most of the water drains away.", "But the lowest part of the bend still holds a little water."],
-     "beat": {"type": "drain_trap", "mode": "hold"}},
-    {"chip": "THE ANSWER", "title": "WATER BLOCKS GAS", "accent": ["WATER"],
-     "lines": ["Now follow the air back from the drainpipe.", "That pocket of water seals the path, keeping sewer gases from coming back through the sink."],
-     "beat": {"type": "drain_trap", "mode": "seal"}}
+ "topic_label": "SINK DRAIN",
+ "family": "plumbing",
+ "chapters": [
+  {
+   "chip": "",
+   "title": "WHY THIS BEND?",
+   "accent": [
+    "BEND"
+   ],
+   "lines": [
+    "Why does your sink drain take a detour?",
+    "That bend is there to keep something out."
+   ],
+   "beat": {
+    "type": "drain_trap",
+    "mode": "hook"
+   }
+  },
+  {
+   "chip": "PART 1 · FLOW",
+   "title": "WATER GOES THROUGH",
+   "accent": [
+    "THROUGH"
+   ],
+   "lines": [
+    "Watch what happens when the tap runs.",
+    "Water goes down, around the bend, and out through the pipe."
+   ],
+   "beat": {
+    "type": "drain_trap",
+    "mode": "flow"
+   }
+  },
+  {
+   "chip": "PART 2 · THE BEND",
+   "title": "NOT ALL OF IT",
+   "accent": [
+    "NOT"
+   ],
+   "lines": [
+    "Turn off the tap and most of the water drains away.",
+    "But the lowest part of the bend still holds a little water."
+   ],
+   "beat": {
+    "type": "drain_trap",
+    "mode": "hold"
+   }
+  },
+  {
+   "chip": "THE ANSWER",
+   "title": "WATER BLOCKS GAS",
+   "accent": [
+    "WATER"
+   ],
+   "lines": [
+    "Now follow the air back from the drainpipe.",
+    "That pocket of water seals the path, keeping sewer gases from coming back through the sink."
+   ],
+   "beat": {
+    "type": "drain_trap",
+    "mode": "seal"
+   }
+  }
+ ],
+ "closer": {
+  "title": "A WATER SEAL.\nNO MOVING PARTS.",
+  "accent": [
+   "WATER"
   ],
-  "closer": {"title": "A WATER SEAL.\nNO MOVING PARTS.", "accent": ["WATER"], "line": "The bend turns ordinary water into a barrier.", "beat": {"type": "drain_trap", "mode": "answer"}},
-  "claims": [
-    {"text": "A P-trap keeps sewer gases from coming up through a sink drain.", "source": "https://www.oatey.com/products/P_038753005768/oatey-112-in-ptraps?upc=038753005362"},
-    {"text": "The P-trap retains water, which can evaporate over time.", "source": "https://news.oatey.com/235988-oatey-co-launches-updated-drain-seal-with-an-enhanced-design-for-optimal-drain-protection-and-water-flow"}
-  ],
-  "metadata": {"title": "Why your sink drain takes a detour", "description": "A little water stays in the curved pipe to block sewer gases. Sources: Oatey P-trap product information and drain-seal technical announcement.", "tags": ["plumbing", "engineering", "how it works"]}
+  "line": "The bend turns ordinary water into a barrier.",
+  "beat": {
+   "type": "drain_trap",
+   "mode": "answer"
+  }
+ },
+ "claims": [
+  {
+   "text": "A P-trap keeps sewer gases from coming up through a sink drain.",
+   "source": "https://www.oatey.com/products/P_038753005768/oatey-112-in-ptraps?upc=038753005362"
+  },
+  {
+   "text": "The P-trap retains water, which can evaporate over time.",
+   "source": "https://news.oatey.com/235988-oatey-co-launches-updated-drain-seal-with-an-enhanced-design-for-optimal-drain-protection-and-water-flow"
+  },
+  {
+   "text": "a plumbing trap holds water that seals sewer gases out of the building",
+   "source": "https://en.wikipedia.org/wiki/Trap_(plumbing)"
+  }
+ ],
+ "metadata": {
+  "title": "Why your sink drain takes a detour",
+  "description": "A little water stays in the curved pipe to block sewer gases. Sources: Oatey P-trap product information and drain-seal technical announcement.",
+  "tags": [
+   "plumbing",
+   "engineering",
+   "how it works"
+  ]
+ },
+ "pool": {
+  "topic_score": 80,
+  "why": "research 2026-12-03: U-bend/plumbing trap demand 81-83 (wishlist), drawable since plumbing family"
+ }
 }
