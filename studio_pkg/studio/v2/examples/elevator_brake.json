@@ -1,11 +1,100 @@
-{"topic_label": "ELEVATOR", "family": "elevator",
+{
+ "topic_label": "ELEVATOR",
+ "family": "elevator",
  "chapters": [
-  {"chip": "", "title": "CABLES SNAP?", "accent": ["SNAP"], "lines": ["What if every elevator cable snapped?", "The car drops two meters, then it just stops."], "beat": {"type": "elev_shaft", "event_line": 0}},
-  {"chip": "PART 1 · SPEED", "title": "IT FEELS THE SPEED", "accent": ["SPEED"], "lines": ["At the top, a governor wheel spins with the car.", "Too fast, and its flyweights swing out and lock its rope."], "beat": {"type": "elev_governor", "event_line": 1}},
-  {"chip": "PART 2 · WEDGES", "title": "WEDGES BITE THE RAIL", "accent": ["BITE"], "lines": ["The locked rope yanks two steel wedges upward.", "They squeeze the guide rails, and friction stops the car."], "beat": {"type": "elev_brake", "event_line": 0}},
-  {"chip": "PART 3 · HISTORY", "title": "THE 1854 DEMO", "accent": ["1854"], "lines": ["Elisha Otis showed this brake in public in 1854.", "He stood on a platform and had the rope cut."], "beat": {"type": "year", "year": "1854", "label": "OTIS SAFETY BRAKE"}}
+  {
+   "chip": "",
+   "title": "CABLES SNAP?",
+   "accent": [
+    "SNAP"
+   ],
+   "lines": [
+    "What if every elevator cable snapped?",
+    "The car drops two meters, then it just stops."
+   ],
+   "beat": {
+    "type": "elev_shaft",
+    "event_line": 0
+   }
+  },
+  {
+   "chip": "PART 1 · SPEED",
+   "title": "IT FEELS THE SPEED",
+   "accent": [
+    "SPEED"
+   ],
+   "lines": [
+    "At the top, a governor wheel spins with the car.",
+    "Too fast, and its flyweights swing out and lock its rope."
+   ],
+   "beat": {
+    "type": "elev_governor",
+    "event_line": 1
+   }
+  },
+  {
+   "chip": "PART 2 · WEDGES",
+   "title": "WEDGES BITE THE RAIL",
+   "accent": [
+    "BITE"
+   ],
+   "lines": [
+    "The locked rope yanks two steel wedges upward.",
+    "They squeeze the guide rails, and friction stops the car."
+   ],
+   "beat": {
+    "type": "elev_brake",
+    "event_line": 0
+   }
+  },
+  {
+   "chip": "PART 3 · HISTORY",
+   "title": "THE 1854 DEMO",
+   "accent": [
+    "1854"
+   ],
+   "lines": [
+    "Elisha Otis showed this brake in public in 1854.",
+    "He stood on a platform and had the rope cut."
+   ],
+   "beat": {
+    "type": "year",
+    "year": "1854",
+    "label": "OTIS SAFETY BRAKE"
+   }
+  }
  ],
- "closer": {"title": "NO POWER.\nJUST SPEED.", "accent": ["SPEED"], "line": "The brake needs no power at all. Only the car's speed sets it off.", "beat": {"type": "elev_brake", "event_line": 0}},
- "claims": [{"text": "Speed governors lock their rope at overspeed and set the safety gear that grips the guide rails", "source": "https://en.wikipedia.org/wiki/Elevator"},
-           {"text": "Elisha Otis publicly demonstrated the safety brake in 1854", "source": "https://en.wikipedia.org/wiki/Elisha_Otis"}],
- "metadata": {"title": "What if the elevator cable snaps?", "description": "How a speed governor and steel wedges stop a falling elevator.", "tags": ["elevator", "engineering"]}}
+ "closer": {
+  "title": "NO POWER.\nJUST SPEED.",
+  "accent": [
+   "SPEED"
+  ],
+  "line": "The brake needs no power at all. Only the car's speed sets it off.",
+  "beat": {
+   "type": "elev_brake",
+   "event_line": 0
+  }
+ },
+ "claims": [
+  {
+   "text": "Speed governors lock their rope at overspeed and set the safety gear that grips the guide rails",
+   "source": "https://en.wikipedia.org/wiki/Elevator"
+  },
+  {
+   "text": "Elisha Otis publicly demonstrated the safety brake in 1854",
+   "source": "https://en.wikipedia.org/wiki/Elisha_Otis"
+  }
+ ],
+ "metadata": {
+  "title": "What if the elevator cable snaps?",
+  "description": "How a speed governor and steel wedges stop a falling elevator.",
+  "tags": [
+   "elevator",
+   "engineering"
+  ]
+ },
+ "pool": {
+  "topic_score": 90,
+  "why": "danger + surprising answer; owner liked it"
+ }
+}
