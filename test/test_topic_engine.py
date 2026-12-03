@@ -120,6 +120,24 @@ class TopicPoolTests(unittest.TestCase):
         pool = self.build(force=True)
         self.assertLessEqual(sum(1 for t in pool["topics"] if t["family"] == "elevator"), 2)
 
+    def test_rejected_and_never_approved_family_is_dropped(self):
+        rej = self.studio / "jobs" / "lock1"
+        rej.mkdir(parents=True)
+        (rej / "storyboard.json").write_text(json.dumps({"family": "locks", "metadata": {"title": "Key heights"}}), encoding="utf-8")
+        (rej / "status.json").write_text(json.dumps({"state": "rejected_by_owner"}), encoding="utf-8")
+        ok = self.studio / "jobs" / "elev1"
+        ok.mkdir(parents=True)
+        (ok / "storyboard.json").write_text(json.dumps({"family": "elevator", "metadata": {"title": "Governor"}}), encoding="utf-8")
+        (ok / "status.json").write_text(json.dumps({"state": "approved"}), encoding="utf-8")
+        (self.studio / "topic_feedback.jsonl").write_text(
+            json.dumps({"family": "locks", "studio_job": "lock1", "source": "panel_reject", "title": "Key heights"}) + "\n"
+            + json.dumps({"family": "elevator", "studio_job": "elev0", "source": "panel_reject", "title": "Old"}) + "\n",
+            encoding="utf-8")
+        pool = self.build()
+        fams = {t["family"] for t in pool["topics"]}
+        self.assertNotIn("locks", fams)      # rejected, never approved
+        self.assertIn("elevator", fams)      # rejected once, but the owner approved an elevator video
+
 
 if __name__ == "__main__":
     unittest.main()

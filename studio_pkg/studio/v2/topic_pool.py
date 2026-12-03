@@ -96,6 +96,22 @@ def made_topics(studio=STUDIO):
     return out
 
 
+def owner_family_verdicts(studio=STUDIO, rejected=None):
+    """Families the owner rejected and never approved are off the menu (a rejection says: not this kind of video)."""
+    approved, rejected_fams = set(), set()
+    jobs = studio / "jobs"
+    if jobs.is_dir():
+        for p in jobs.iterdir():
+            st = _read(p / "status.json", {}) or {}
+            fam = (_read(p / "storyboard.json", {}) or {}).get("family", "")
+            if st.get("state") in ("approved", "published") and fam:
+                approved.add(fam)
+    for r in rejected or []:
+        if r.get("family") and r.get("source") in ("panel_reject", None) and r.get("studio_job"):
+            rejected_fams.add(r["family"])
+    return rejected_fams - approved
+
+
 def _contained(topic, words):
     tw = _words(topic)
     return len(tw & words) / max(1, len(tw))
@@ -114,7 +130,7 @@ def rejected_notes(studio=STUDIO):
     return rows
 
 
-def score_topics(ideas, research, made, rejected):
+def score_topics(ideas, research, made, rejected, blocked_families=()):
     by_id = {v["id"]: v for v in research.get("videos", [])}
     top = max([v["signal"] for v in by_id.values()] or [1.0])
     topics, wish = [], {}
@@ -127,8 +143,8 @@ def score_topics(ideas, research, made, rejected):
         made_same = max([_contained(it["topic"], m["words"]) for m in made if m["family"] in (fam, "")] or [0])
         rej = max([_contained(it["topic"], _words(r.get("title", "") + " " + r.get("note", "") + " " + r.get("topic", "")))
                    for r in rejected] or [0])
-        if any(r.get("family") == fam and r.get("whole_family") for r in rejected):
-            continue  # the owner paused this whole family
+        if fam in blocked_families or any(r.get("family") == fam and r.get("whole_family") for r in rejected):
+            continue  # the owner paused this family, or rejected it and never approved one
         if made_same >= 0.5:
             continue  # we already made this video (reworded)
         family_made = any(m["family"] == fam for m in made)
@@ -176,12 +192,14 @@ def build(studio=STUDIO, ask=None, force=False):
     rows = [{"id": v["id"], "title": v["title"], "views_per_day": v["views_per_day"], "multiple": v["multiple"]}
             for v in research["videos"][:90]]
     made_view = [{"title": m["title"], "family": m["family"], "covers": m["covers"]} for m in made][:40]
-    paused = sorted({r["family"] for r in rejected if r.get("whole_family") and r.get("family")})
+    paused = sorted({r["family"] for r in rejected if r.get("whole_family") and r.get("family")}
+                    | owner_family_verdicts(studio, rejected))
     user = json.dumps({"evidence": rows, "made": made_view, "paused_families": paused, "rejected": [r.get("title", "") + " — " + r.get("note", "")
                                                                          for r in rejected][:30]}, ensure_ascii=False)
     ask = ask or (lambda s, u: llm.ask(s, u, model=llm.HAIKU, max_tokens=3500, job="topic-pool", step="pool"))
     ideas = llm.parse_json(ask(POOL_PROMPT, user)).get("topics", [])
-    topics, wishlist = score_topics(ideas, research, made, rejected)
+    blocked = owner_family_verdicts(studio, rejected)
+    topics, wishlist = score_topics(ideas, research, made, rejected, blocked)
     states = {t["topic"]: t for t in old.get("topics", [])}
     for t in topics:  # keep production state across rebuilds
         prev = states.get(t["topic"])
