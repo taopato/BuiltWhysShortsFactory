@@ -52,8 +52,9 @@ FAMILY_BEATS = {
     "engine": {"engine"},
     "gears": {"gears"},
     "stapler": {"stapler"},
+    "seatbelt": {"seatbelt"},
 }
-OPENERS = {"elev_shaft", "lock_intro", "tape_hook", "airplane", "vessel", "drain_trap", "engine", "gears", "stapler"}
+OPENERS = {"elev_shaft", "lock_intro", "tape_hook", "airplane", "vessel", "drain_trap", "engine", "gears", "stapler", "seatbelt"}
 DEFAULT_TAGS = ["shorts", "howitworks", "engineering", "science"]
 # A studio row is recognised by its manifest living in a studio job folder. `source_job_id` alone is NOT enough:
 # the legacy pipeline also uses it for localized copies.

@@ -19,6 +19,7 @@ import families.elevator as EL  # noqa
 import families.engine as EN  # noqa
 import families.gears as GR  # noqa
 import families.stapler as ST  # noqa
+import families.seatbelt as BELTF  # noqa
 
 LBL = 34  # minimum label size
 
@@ -466,10 +467,45 @@ def b_stapler(dr, lt, b, c):
     return res
 
 
+# ------------------------------------------------------------------ family: seatbelt
+
+def b_seatbelt(dr, lt, b, c):
+    mode = b.get("mode", "slow")
+    e = c.ev(b)
+    res = {"cam": (1.0 + 0.04 * seg(lt, 0, c.dur), 540, 990)}
+    if mode in ("hook", "crash", "safe"):
+        hit = 0.5 if mode == "hook" else e
+        BELTF.crash(dr, lt, hit if mode != "safe" else 1e9, ghost=mode != "safe", safe_only=mode == "safe")
+        push = ease(seg(lt, hit, hit + 0.9))  # after the stop the camera rushes into the cabin
+        z = 1.05 + 0.33 * push if mode != "safe" else 1.08
+        res["cam"] = (z, lerp(540, 575, push), lerp(1000, 1020, push))
+        if mode != "safe":
+            res["impacts"] = [hit]
+        return res
+    slow = 0.7 * lt
+    if mode == "slow":
+        BELTF.retractor(dr, lt, slow, payout=0.45 * seg(lt, 0, c.dur))
+    elif mode == "yank":
+        fast = 0.7 * min(lt, e) + 9.0 * max(0.0, min(lt, e + 0.35) - e)
+        BELTF.retractor(dr, lt, fast, fly=ease(seg(lt, e, e + 0.3)), pawl=ease(seg(lt, e + 0.25, e + 0.4)),
+                     payout=0.2 + 0.15 * seg(lt, e, e + 0.35))
+        res["clicks"] = [e + 0.4]
+    elif mode == "brake":
+        ang = 0.7 * min(lt, e + 0.3)
+        BELTF.retractor(dr, lt, ang, ball=ease(seg(lt, e, e + 0.3)), pawl=ease(seg(lt, e + 0.25, e + 0.45)), payout=0.3)
+        res["clicks"] = [e + 0.45]
+    else:  # pretension: the charge fires at event_line and winds the belt back
+        k = seg(lt, e, e + 0.8)
+        ang = 0.4 * min(lt, e) - 3.0 * ease(k)
+        BELTF.retractor(dr, lt, ang, payout=0.4 * (1 - ease(k)), pretension=k if lt >= e else 0.0)
+        res["impacts"] = [e + 0.05]
+    return res
+
+
 BEATS = {"lock_intro": b_lock_intro, "lock_pins": b_lock_pins, "lock_turn": b_lock_turn,
          "drain_trap": b_drain_trap,
          "tape_hook": b_tape_hook,
-         "engine": b_engine, "gears": b_gears, "stapler": b_stapler,
+         "engine": b_engine, "gears": b_gears, "stapler": b_stapler, "seatbelt": b_seatbelt,
          "elev_shaft": b_elev_shaft, "elev_governor": b_elev_governor, "elev_brake": b_elev_brake,
          "airplane": b_airplane, "window": b_window, "panel": b_panel, "compare": b_compare, "vessel": b_vessel,
          "crack_stop": b_crack_stop, "stat": b_stat, "year": b_year}

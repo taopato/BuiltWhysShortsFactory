@@ -33,6 +33,9 @@ FAMILIES = {  # exactly what the beat library draws; anything else is "none" (wi
     "stapler": "ONLY: a desk stapler cut away (head lowers, blade drives a staple through paper, feed spring reloads) "
                "and a close-up of the anvil folding staple legs inward or outward (pinning). NOT drawn: staple guns, "
                "nail guns, paper clips, binders",
+    "seatbelt": "ONLY: a car at night stopping hard with a belted passenger (and a 'no belt' ghost), a seatbelt "
+                "retractor cut away (spool, ratchet, pawl, flyweight for fast pulls, steel ball for hard braking) and a "
+                "pyrotechnic pretensioner winding the belt tight. NOT drawn: airbags, crumple zones, child seats",
     "plumbing": "ONLY: sink drain with a cut-away U-bend trap, water flowing through it, the water left in the bend "
                 "sealing sewer gas out. NOT drawn: toilets' tanks/flush valves, pumps, pipes in walls, water heaters",
 }
@@ -40,6 +43,7 @@ MIN_SCORE = 55
 PER_FAMILY = 2      # our families are narrow: more than 2 ideas per family are the same video reworded
 MADE_FAMILY_PENALTY = 35
 MIN_FIT = 0.6
+MIN_STAKES = 0.5
 
 POOL_PROMPT = """You turn trending YouTube Shorts titles into topic ideas for BuiltWhys (English Shorts explaining why
 everyday things are built the way they are, animated as technical drawings). Use ONLY the evidence given.
@@ -47,13 +51,16 @@ For each idea pick the visual family that can SHOW it, or "none" if no family be
 """ + "\n".join(f"- {k}: {v}" for k, v in FAMILIES.items()) + """
 NEVER propose an idea whose answer is the same mechanism a "made" video of that family already explains
 (we never remake a video under a new title); a new idea must need a different explanation.
+"stakes" = 0..1 how much the question grips a scrolling viewer: danger or a life saved, "what happens if...",
+something everyone has felt but never understood (e.g. a seatbelt locking when yanked), or a myth overturned.
+A plain "how does an office object work" is LOW (~0.2); "what if the elevator cable snaps" is HIGH (~0.9).
 Rules: a topic is a concrete question about a real object/mechanism (no people, no news, no medical/financial advice,
 never how to defeat a lock/safety device). Merge near-duplicate titles into one idea. Avoid the "made" and "rejected"
 lists and never use a "paused_families" family (not even as a wishlist idea). "fit" = 0..1 how clearly that family can show the answer (1 = exactly what it draws).
 For "none", name the family we would need in 1-3 words (e.g. "seatbelt retractor").
 Output ONLY JSON: {"topics": [{"topic": "question", "hook": "first spoken line, <= 10 words",
  "family": "elevator|locks|pressure_shape|measuring|none", "fit": 0.0, "needed_family": "", "evidence": ["videoId", ...],
- "angle": "why people click, 6-12 words"}]}  Give 15-30 ideas."""
+ "stakes": 0.0, "angle": "why people click, 6-12 words"}]}  Give 15-30 ideas; prefer high stakes."""
 
 
 def _read(p, default=None):
@@ -154,12 +161,16 @@ def score_topics(ideas, research, made, rejected, blocked_families=()):
         novelty = max(0.0, 100.0 - MADE_FAMILY_PENALTY * family_made
                       - 60 * (rej >= 0.5))
         fit = max(0.0, min(1.0, float(it.get("fit") or 0)))
+        stakes = max(0.0, min(1.0, float(it.get("stakes") or 0)))
         evidence = [{"id": v["id"], "title": v["title"][:90], "views": v["views"], "views_per_day": v["views_per_day"],
                      "multiple": v["multiple"], "url": v["url"]} for v in sorted(ev, key=lambda v: -v["signal"])[:3]]
         row = {"topic": it["topic"].strip(), "hook": it.get("hook", ""), "family": fam, "fit": round(fit, 2),
-               "angle": it.get("angle", ""), "demand": round(demand), "novelty": round(novelty), "evidence": evidence}
+               "angle": it.get("angle", ""), "demand": round(demand), "novelty": round(novelty),
+               "stakes": round(stakes, 2), "evidence": evidence}
+        if stakes < MIN_STAKES:
+            continue  # owner, 2026-12-04: plain "how it works" topics (stapler) are not interesting enough
         if fam != "none" and fit >= MIN_FIT:
-            row["score"] = round(0.55 * demand + 0.25 * fit * 100 + 0.20 * novelty)
+            row["score"] = round(0.40 * demand + 0.30 * stakes * 100 + 0.15 * fit * 100 + 0.15 * novelty)
             topics.append(row)
         else:
             need = (it.get("needed_family") or "new family").strip().lower()
@@ -167,7 +178,8 @@ def score_topics(ideas, research, made, rejected, blocked_families=()):
                    for r in rejected if r.get("whole_family")):
                 continue  # e.g. the model filed a paused tape-measure idea under "new family"
             w = wish.setdefault(need, {"family": need, "topics": [], "demand": 0})
-            w["topics"].append({"topic": row["topic"], "score": round(0.75 * demand + 0.25 * novelty), "evidence": evidence[:1]})
+            w["topics"].append({"topic": row["topic"], "score": round(0.5 * demand + 0.35 * stakes * 100 + 0.15 * novelty),
+                                "evidence": evidence[:1]})
             w["demand"] = max(w["demand"], round(demand))
     topics.sort(key=lambda r: -r["score"])
     kept = []  # one idea per angle, at most PER_FAMILY ideas per family
@@ -210,7 +222,7 @@ def build(studio=STUDIO, ask=None, force=False):
         if prev and prev.get("job"):
             t["job"] = prev["job"]
     pool = {"built_at": time.time(), "research_fetched_at": research.get("fetched_at"), "topics": topics,
-            "wishlist": wishlist, "formula": "0.55 demand + 0.25 fit + 0.20 novelty"}
+            "wishlist": wishlist, "formula": "0.40 demand + 0.30 stakes + 0.15 fit + 0.15 novelty (stakes >= 0.5)"}
     tmp = pool_path.with_suffix(".tmp")
     tmp.write_text(json.dumps(pool, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(pool_path)

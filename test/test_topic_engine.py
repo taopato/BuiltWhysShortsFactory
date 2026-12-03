@@ -55,10 +55,10 @@ class TopicPoolTests(unittest.TestCase):
              "multiple": 120, "signal": 4.2, "url": "u3"}]}
         (self.studio / "research" / "latest.json").write_text(json.dumps(research), encoding="utf-8")
         self.ideas = {"topics": [
-            {"topic": "Why don't elevators fall when cables snap?", "family": "elevator", "fit": 0.95, "evidence": ["e1"]},
-            {"topic": "How does a key lift lock pins?", "family": "locks", "fit": 0.9, "evidence": ["l1"]},
+            {"topic": "Why don't elevators fall when cables snap?", "family": "elevator", "fit": 0.95, "stakes": 0.9, "evidence": ["e1"]},
+            {"topic": "How does a key lift lock pins?", "family": "locks", "fit": 0.9, "stakes": 0.6, "evidence": ["l1"]},
             {"topic": "Why does a seatbelt lock when you yank it?", "family": "none", "fit": 0,
-             "needed_family": "seatbelt retractor", "evidence": ["s1"]},
+             "needed_family": "seatbelt retractor", "stakes": 0.9, "evidence": ["s1"]},
             {"topic": "Invented topic with no evidence", "family": "locks", "fit": 1, "evidence": ["nope"]}]}
 
     def tearDown(self):
@@ -116,7 +116,7 @@ class TopicPoolTests(unittest.TestCase):
         self.assertEqual(sum(1 for t in pool["topics"] if t["family"] == "elevator"), 1)  # near-duplicate merged
         for i in range(4):
             self.ideas["topics"].append({"topic": f"Elevator angle number {i} about ropes {i}x", "family": "elevator",
-                                         "fit": 0.9, "evidence": ["e1"]})
+                                         "fit": 0.9, "stakes": 0.8, "evidence": ["e1"]})
         pool = self.build(force=True)
         self.assertLessEqual(sum(1 for t in pool["topics"] if t["family"] == "elevator"), 2)
 
@@ -137,6 +137,12 @@ class TopicPoolTests(unittest.TestCase):
         fams = {t["family"] for t in pool["topics"]}
         self.assertNotIn("locks", fams)      # rejected, never approved
         self.assertIn("elevator", fams)      # rejected once, but the owner approved an elevator video
+
+    def test_low_stakes_trivia_is_dropped(self):
+        self.ideas["topics"].append({"topic": "How does a stapler fold a staple?", "family": "elevator", "fit": 0.9,
+                                     "stakes": 0.2, "evidence": ["e1"]})
+        pool = self.build()
+        self.assertNotIn("How does a stapler fold a staple?", [t["topic"] for t in pool["topics"]])
 
 
 if __name__ == "__main__":

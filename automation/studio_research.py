@@ -32,6 +32,9 @@ QUERIES = [
     "elevator safety how it works", "how locks work animation", "why airplane windows are round",
     "seatbelt how it works", "how a car works animation", "how does a toilet work", "why are manholes round",
     "how a zipper works", "pressure explained shorts",
+    # owner 2026-12-04: stakes over trivia -- danger, "what happens if", safety systems people feel every day
+    "what happens if engineering shorts", "car safety feature explained", "how airbags work slow motion",
+    "why planes don't fall", "safety mechanism you never noticed", "what happens in a car crash slow motion",
 ]
 RESEARCH_EVERY_DAYS = 7
 KEEP_DAYS = 30

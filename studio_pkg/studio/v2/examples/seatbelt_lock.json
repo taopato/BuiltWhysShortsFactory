@@ -1,0 +1,14 @@
+{"topic_label": "SEATBELT", "family": "seatbelt",
+ "chapters": [
+  {"chip": "", "title": "WHY IT LOCKS", "accent": ["LOCKS"], "lines": ["In a crash, your seatbelt locks in a split second.", "But pull it slowly, and it glides. Why?"], "beat": {"type": "seatbelt", "mode": "hook"}},
+  {"chip": "PART 1 · SPOOL", "title": "A SPRING SPOOL", "accent": ["SPOOL"], "lines": ["Inside is a spring-loaded spool wrapped in belt.", "Pull gently, and it simply turns."], "beat": {"type": "seatbelt", "mode": "slow"}},
+  {"chip": "PART 2 · YANK", "title": "YANK IT", "accent": ["YANK"], "lines": ["Yank it, and a flyweight on the spool swings out.", "It kicks a pawl into the teeth. Locked."], "beat": {"type": "seatbelt", "mode": "yank", "event_line": 0}},
+  {"chip": "PART 3 · BRAKE", "title": "THE CAR BRAKES", "accent": ["BRAKES"], "lines": ["A second lock watches the car itself.", "When it stops hard, a steel ball rolls and trips the same pawl."], "beat": {"type": "seatbelt", "mode": "brake", "event_line": 1}},
+  {"chip": "PLOT TWIST", "title": "A TINY EXPLOSION", "accent": ["EXPLOSION"], "lines": ["Many cars go further: a small charge fires in a crash.", "It winds the belt tight and pulls you back."], "beat": {"type": "seatbelt", "mode": "pretension", "event_line": 0}}
+ ],
+ "closer": {"title": "SLOW: FREE.\nFAST: LOCKED.", "accent": ["LOCKED."], "line": "Slow pulls glide, fast pulls lock. That is what holds you in.", "beat": {"type": "seatbelt", "mode": "safe"}},
+ "claims": [
+  {"text": "seat belt retractors lock through a vehicle-sensitive sensor (pendulum or ball) and a webbing-sensitive sensor (flyweight); pretensioners, often pyrotechnic, tighten the belt in a crash", "source": "https://en.wikipedia.org/wiki/Seat_belt"},
+  {"text": "a retractor's spool has a ratchet that a pawl catches when the car decelerates sharply or the belt is pulled out quickly", "source": "https://auto.howstuffworks.com/car-driving-safety/safety-regulatory-devices/seatbelt.htm"}],
+ "pool": {"topic_score": 90, "why": "research 2026-12-03: seatbelt retractor demand 80; high stakes, everyone has felt it lock"},
+ "metadata": {"title": "Why your seatbelt locks only when you yank it", "description": "The two hidden locks inside a seatbelt retractor, and the tiny explosive charge many cars use in a crash.", "tags": ["seatbelt", "carsafety", "mechanism", "engineering"]}}
