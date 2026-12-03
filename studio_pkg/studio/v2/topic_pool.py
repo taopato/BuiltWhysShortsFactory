@@ -18,11 +18,13 @@ from pathlib import Path
 import llm
 
 STUDIO = Path(os.environ.get("BW_STUDIO_DIR", "/data/storage/studio"))
-FAMILIES = {
-    "elevator": "elevator shaft, car falling, ropes snapping, speed governor, safety wedges gripping a rail",
-    "locks": "pin tumbler lock cut open, key cuts and pin heights, cylinder turning a bolt",
-    "pressure_shape": "airliner, windows, pressurised panels, cracks at sharp corners, round vs square holes, tanks/vessels",
-    "measuring": "tape measure with sliding end hook",
+FAMILIES = {  # exactly what the beat library draws; anything else is "none" (wishlist)
+    "elevator": "ONLY: ropes snapping and the car caught by safety gear, speed governor flyweights locking a rope, "
+                "safety wedges gripping the guide rail. NOT drawn: counterweights, motors, doors, buttons, cables' inner strands",
+    "locks": "ONLY: pin tumbler lock cut open (key cut heights lifting pins to a shear line), cylinder turning a cam/bolt",
+    "pressure_shape": "ONLY: airliner side view with windows, window close-ups, skin panels under tension with round vs "
+                      "square holes, fatigue cracks at sharp corners, crack-stop holes, box vs cylinder vs sphere vessels",
+    "measuring": "ONLY: tape measure with the sliding end hook",
 }
 MIN_SCORE = 55
 PER_FAMILY = 2      # our families are narrow: more than 2 ideas per family are the same video reworded
