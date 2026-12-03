@@ -37,9 +37,11 @@ POOL_PROMPT = """You turn trending YouTube Shorts titles into topic ideas for Bu
 everyday things are built the way they are, animated as technical drawings). Use ONLY the evidence given.
 For each idea pick the visual family that can SHOW it, or "none" if no family below can draw it:
 """ + "\n".join(f"- {k}: {v}" for k, v in FAMILIES.items()) + """
+NEVER propose an idea whose answer is the same mechanism a "made" video of that family already explains
+(we never remake a video under a new title); a new idea must need a different explanation.
 Rules: a topic is a concrete question about a real object/mechanism (no people, no news, no medical/financial advice,
 never how to defeat a lock/safety device). Merge near-duplicate titles into one idea. Avoid the "made" and "rejected"
-lists. "fit" = 0..1 how clearly that family can show the answer (1 = exactly what it draws).
+lists and never use a "paused_families" family (not even as a wishlist idea). "fit" = 0..1 how clearly that family can show the answer (1 = exactly what it draws).
 For "none", name the family we would need in 1-3 words (e.g. "seatbelt retractor").
 Output ONLY JSON: {"topics": [{"topic": "question", "hook": "first spoken line, <= 10 words",
  "family": "elevator|locks|pressure_shape|measuring|none", "fit": 0.0, "needed_family": "", "evidence": ["videoId", ...],
@@ -84,7 +86,8 @@ def made_topics(studio=STUDIO):
             if t:
                 text = " ".join([t] + [l for c in sb.get("chapters", []) for l in c.get("lines", [])
                                        ] + [c.get("title", "") for c in sb.get("chapters", [])])
-                out.append({"title": t, "family": sb.get("family", ""), "words": _words(text)})
+                out.append({"title": t, "family": sb.get("family", ""), "words": _words(text),
+                            "covers": [c.get("title", "") for c in sb.get("chapters", [])]})
     return out
 
 
@@ -136,7 +139,7 @@ def score_topics(ideas, research, made, rejected):
             topics.append(row)
         else:
             need = (it.get("needed_family") or "new family").strip().lower()
-            if any(_contained(it["topic"], _words(r.get("title", "") + " " + r.get("topic", ""))) >= 0.5
+            if any(_contained(it["topic"], _words(r.get("title", "") + " " + r.get("topic", ""))) >= 0.34
                    for r in rejected if r.get("whole_family")):
                 continue  # e.g. the model filed a paused tape-measure idea under "new family"
             w = wish.setdefault(need, {"family": need, "topics": [], "demand": 0})
@@ -167,7 +170,9 @@ def build(studio=STUDIO, ask=None, force=False):
     made, rejected = made_topics(studio), rejected_notes(studio)
     rows = [{"id": v["id"], "title": v["title"], "views_per_day": v["views_per_day"], "multiple": v["multiple"]}
             for v in research["videos"][:90]]
-    user = json.dumps({"evidence": rows, "made": [m["title"] for m in made][:60], "rejected": [r.get("title", "") + " — " + r.get("note", "")
+    made_view = [{"title": m["title"], "family": m["family"], "covers": m["covers"]} for m in made][:40]
+    paused = sorted({r["family"] for r in rejected if r.get("whole_family") and r.get("family")})
+    user = json.dumps({"evidence": rows, "made": made_view, "paused_families": paused, "rejected": [r.get("title", "") + " — " + r.get("note", "")
                                                                          for r in rejected][:30]}, ensure_ascii=False)
     ask = ask or (lambda s, u: llm.ask(s, u, model=llm.HAIKU, max_tokens=3500, job="topic-pool", step="pool"))
     ideas = llm.parse_json(ask(POOL_PROMPT, user)).get("topics", [])
