@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import claude_api as C  # noqa: E402
 import sandbox  # noqa: E402
+import render_client  # noqa: E402
 
 JOBS = os.environ.get("BW_JOBS_DIR", "/opt/builtwhys/storage/studio/jobs")
 KPY = os.environ.get("BW_KOKORO_PY", "/opt/builtwhys-tools/kokoro-venv/bin/python")
@@ -49,12 +50,13 @@ def step_script(job, topic, fmt):
     if os.path.exists(p):
         return json.load(open(p))
     ask = f"Topic: {topic}\nPreferred format: {fmt or 'any'}\nWrite the script."
+    brief = os.environ.get("BW_VERIFIED_TOPIC_BRIEF", "")
     for attempt in range(3):
-        sc = C.parse_json(C.call(C.prompt("script_writer.md"), ask, job=job, step="script"))
-        sources = "\n\n".join(f"SOURCE {i + 1} {c['source']}\n{fetch_text(c['source'])}"
-                              for i, c in enumerate(sc.get("claims", [])[:6]))
+        sc = C.parse_json(C.call(C.prompt("script_writer.md"), f"{ask}\n\n{brief}", job=job, step="script"))
+        sources = brief or "\n\n".join(f"SOURCE {i + 1} {c['source']}\n{fetch_text(c['source'])}"
+                                       for i, c in enumerate(sc.get("claims", [])[:6]))
         fc = C.parse_json(C.call(C.prompt("fact_checker.md"),
-                                 f"SCRIPT:\n{json.dumps(sc, indent=1)}\n\nSOURCE TEXTS:\n{sources}",
+                                 f"SCRIPT:\n{json.dumps(sc, indent=1)}\n\nSOURCE EVIDENCE:\n{sources}",
                                  job=job, step="factcheck"))
         json.dump(fc, open(os.path.join(job, f"factcheck_{attempt}.json"), "w"), indent=2)
         if fc.get("ok") and fc.get("risk") != "high":
@@ -87,7 +89,7 @@ def step_timeline(job):
 
 
 def run_stills(job, scene):
-    return sandbox.run_scene(job, scene, stills=True, timeout=600)
+    return render_client.run_scene(stills=True)
 
 
 def narration_at(tl, t):
@@ -138,7 +140,7 @@ def step_render(job, scene):
     final = os.path.join(job, "final.mp4")
     if os.path.exists(final):
         return final
-    ok, log = sandbox.run_scene(job, scene)
+    ok, log = render_client.run_scene()
     if not ok:
         raise RuntimeError(f"render failed: {log[-1500:]}")
     subprocess.run([PY, os.path.join(HERE, "voice_mix.py"), "--video", os.path.join(job, "video_sfx.mp4"),

@@ -1,0 +1,83 @@
+# AI_HANDOFF — Claude ↔ Codex ortak devir-teslim defteri
+
+Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlarının
+(Claude sohbet, Claude Code, Codex) ortak defteridir.
+
+**Kurallar**
+1. İşe başlamadan önce bu dosyanın tamamını oku.
+2. İşi bitirince veya limit dolmadan hemen önce **en üste** yeni bir kayıt ekle.
+   Kayıtta tarih, ajan adı, ne yaptığın, nasıl yaptığın, test sonucu ve sıradaki adım bulunsun.
+3. Kayıtlar kısa olsun: en fazla 15 satır. Eski kayıtları silme; 10 kayıttan
+   fazlası birikirse en eskileri "Arşiv özeti" bölümünde tek paragrafta birleştir.
+4. Sır yazma: token, şifre, API anahtarı ya da `.env*` içeriği bu dosyaya girmez.
+5. Değişmez kurallar her zaman geçerli (ayrıntı: `studio_pkg/RUNBOOK.md`):
+   - Caddy'ye, Roomora, Takosware ve Repair Town'a dokunma.
+   - `compose down` ve genel `prune` yok.
+   - Kullanıcı onayı olmadan yayın kilidini açma, `main`'e push yapma ya da DB değiştirme.
+   - Bütçe: API video başına 0,06 $, günde 0,25 $, ayda 4 $.
+
+---
+
+## Şu anki durum (her kayıtta güncelle)
+
+- **Dal:** `feature/studio`. Push edilmedi; son commit `32a5ed4`, v2 dosyaları henüz commit'lenmedi.
+- **Mimari (v2):** Önce ses, sonra görüntü. Claude yalnızca storyboard JSON'u yazar;
+  sahneler `studio_pkg/studio/v2/beats.py` içindeki parametrik beat kütüphanesinden kurulur.
+  - Kalite kapıları: `hook_qa` (açılış hareketi/kontrast) ve `auto_qa` (LUFS, donma, format). İkisi de API'siz çalışır.
+  - Aileler: `pressure_shape`, `locks`, `measuring` (şerit metre).
+  - Ses: Kokoro `am_michael`.
+- **Ücretsiz mod (varsayılan):** Worker `BW_ALLOW_PAID_API=1` olmadan sadece
+  `local_catalog.py` içindeki onaylı şablonları üretir. Şu an iki şablon var:
+  `door_lock` ve `tape_hook`. Bunlar bitince worker boşta bekler.
+- **Ücretli mod:** `--topic ... --allow-paid-api` ile çalışır. Tahmini maliyet video başına 0,02–0,04 $,
+  ancak **sunucuda henüz bir kez bile denenmedi**.
+- **Sunucu:** v2 sunucuya **kurulmadı**. Sunucudaki studio hâlâ v1 (`builtwhys-studio:1`) ve yayın kilidi kapalı.
+- **Commit'leme:** `.claude/` ve `.serena/` klasörleri ile `pytest-cache-files-*` commit'lenmez.
+
+## Sıradaki iş (öncelik sırasıyla)
+
+1. **Sunucuya v2 kurulumu (Claude Code ya da Codex, PowerShell + SSH `benim-sunucum`).**
+   Kaynak artık repo: `studio_pkg/studio/` (D:\ klasörü yalnızca eski kopya).
+   a. Repodaki v2 değişikliklerini `feature/studio` dalına commit'le (push yapma).
+   b. `studio_pkg/studio/` klasörünü sunucuya, studio konteynerinin kullandığı yere kopyala ve imajı gerekiyorsa yeniden derle.
+      Sadece studio servisini yeniden başlat.
+   c. API'siz test: `pipeline_v2.py --next-local` komutunu iki kez çalıştır (door_lock ve tape_hook).
+      İkisi de `ready_for_review` olmalı; `hook_qa.json` ve `auto_qa.json` dosyalarını rapor et.
+   d. Tek ücretli test: `pipeline_v2.py --topic "Why are manhole covers round?" --allow-paid-api`.
+      Rapora `api_usd`, `usage` ledger satırları ve QA sonucu girsin. 0,06 $'ı aşarsa dur.
+   e. **Burada dur** ve kullanıcıya rapor ver. Kullanıcı onay verirse worker'ı v2'ye bağla:
+      `BW_ALLOW_PAID_API=1`, günde 2 video, hazır kuyruk 4.
+2. Ücretsiz modun kuyruğu iki şablonla hemen tükeniyor. Ya ücretli mod açılmalı ya da
+   kullanıcının beğendiği yeni şablonlar `local_catalog.py` dosyasına eklenmeli.
+3. Yeni aileler (ayda 1–2): akış/su, dişli/kol, güvenlik mekanizmaları. Asansör ve lastik sahneleri beat ailesine çevrilecek.
+4. Kullanıcının elle yapacakları: 34 eski videoyu gizlemek, Meta token'ını yenilemek, YouTube API denetim başvurusu.
+
+---
+
+## Kayıtlar (en yeni en üstte)
+
+### 2026-12-01 — Claude (sohbet, Opus)
+- Repoyu inceledim. Codex 30.11 akşamı şunları eklemiş: `hook_qa.py`, `families/measuring.py`,
+  `tape_hook.json`, `local_catalog.py`, API'siz `--next-local` modu, `--allow-paid-api` kapısı,
+  aile/beat doğrulaması, `test/test_studio_v2_local.py`. Hepsi iyi; değiştirmedim.
+- Codex'in kopyası `bp.py` içindeki iki düzeltmemi geri almıştı: accent kelimelerinden
+  noktalama temizliği ve fade-in yok yorumu. Geri koydum.
+- Test: `python3 -m unittest discover -s test -p test_studio_v2_local.py` komutuyla 4/4 geçti.
+- Bu dosyayı (`AI_HANDOFF.md`) ve buna yönlendiren `AGENTS.md` ile `CLAUDE.md` dosyalarını ekledim.
+- Sunucuya bu oturumdan bağlanamıyorum (port 22 kapalı). Sıradaki iş için yukarıdaki 1. maddeye bak.
+
+### 2026-11-30 akşam — Codex
+- (Claude tarafından repodan çıkarıldı.) Açılış kalite kapısı (`hook_qa`), şerit metre ailesi,
+  yerel şablon kataloğu ve ücretli API'yi varsayılan olarak kapatan bayrak eklendi.
+  Kilit açılışında anahtar `hero` modunda daha büyük çiziliyor.
+- Codex: bir sonraki kaydında bu özeti düzelt ya da genişlet.
+
+### 2026-11-30 — Claude (sohbet) + Claude Code
+- v2 fabrika yazıldı: llm (bütçe kilidi), beats, catalog, prompts, auto_qa, pipeline_v2, worker_v2;
+  ayrıca `pressure_shape` ve `locks` aileleri. Kilit açılışı yenilendi: büyük "YOUR KEY" yazısı, numaralı dişler.
+- Claude Code sunucuda: yayın kilidi kapatıldı, eski kuyruk arşivlendi, yaklaşık 19 GB temizlendi, Kokoro ONNX kuruldu,
+  `am_michael` sesi seçildi. 3D pilot `D:\BuiltWhys\3d-pilot-yedek\` klasörüne alındı.
+
+## Arşiv özeti
+- 2026-10/11: Codex 3D Blender pilotları denendi (kilit, emniyet kemeri, termostat; `automation/pilots_3d/`).
+  Video başı maliyet yaklaşık 1,06 $ çıktı ve kullanıcı bunu kabul etmedi. v2 bu yüzden ucuz, beat tabanlı yapıya geçti.

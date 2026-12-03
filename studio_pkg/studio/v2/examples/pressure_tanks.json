@@ -1,0 +1,11 @@
+{"topic_label": "PRESSURE TANKS", "family": "pressure_shape",
+ "chapters": [
+  {"chip": "", "title": "WHY NOT A BOX?", "accent": ["BOX?"], "lines": ["Why are gas tanks never shaped like boxes?", "Because pressure attacks the corners first."], "beat": {"type": "vessel", "shapes": ["box"], "label": "PRESSURE INSIDE"}},
+  {"chip": "PART 1 · PUSH", "title": "PUSHES EVERYWHERE", "accent": ["EVERYWHERE"], "lines": ["Gas inside a tank pushes equally on every bit of the wall.", "A flat wall bends outward like a drum skin."], "beat": {"type": "vessel", "shapes": ["box", "cylinder"], "labels": ["BOX", "CYLINDER"]}},
+  {"chip": "PART 2 · CORNERS", "title": "CORNERS SUFFER", "accent": ["CORNERS"], "lines": ["Where two flat walls meet, the bending piles up.", "Corners carry far more stress than the walls around them."], "beat": {"type": "panel", "shape": "square", "cut_line": 0, "hot_label": "HOT SPOT", "caption": "WALL UNDER TENSION"}},
+  {"chip": "PLOT TWIST", "title": "SO MAKE IT ROUND", "accent": ["ROUND"], "lines": ["A curved wall turns pressure into even, stretching tension.", "No corner, no hot spot, and much thinner steel."], "beat": {"type": "compare", "left": {"shape": "square", "label": "CORNER", "note": "STRESS PEAKS", "good": false}, "right": {"shape": "round", "label": "CURVE", "note": "STRESS SPREADS", "good": true}}},
+  {"chip": "PART 3 · SHAPES", "title": "SPHERE WINS", "accent": ["SPHERE"], "lines": ["That's why gas tanks are cylinders with domed ends, or perfect spheres."], "beat": {"type": "vessel", "shapes": ["cylinder", "sphere"], "labels": ["CYLINDER", "SPHERE"]}}
+ ],
+ "closer": {"title": "CORNERS FAIL.\nCURVES HOLD.", "accent": ["CURVES"], "line": "Corners fail first. Curves hold the pressure.", "beat": {"type": "vessel", "shapes": ["sphere"], "label": "EVEN STRESS"}},
+ "claims": [{"text": "thin-walled pressure vessels: spheres have half the wall stress of cylinders", "source": "https://en.wikipedia.org/wiki/Pressure_vessel"}],
+ "metadata": {"title": "Why gas tanks are never boxes", "description": "x", "tags": ["engineering"]}}

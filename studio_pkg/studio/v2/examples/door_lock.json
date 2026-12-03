@@ -1,0 +1,11 @@
+{"topic_label": "DOOR LOCK", "family": "locks",
+ "chapters": [
+  {"chip": "", "title": "HOW KEYS WORK", "accent": ["KEYS"], "lines": ["How does a key actually open a lock?", "It's just five tiny heights."], "beat": {"type": "lock_intro", "label": "YOUR KEY"}},
+  {"chip": "PART 1 · PINS", "title": "SPRING-LOADED PINS", "accent": ["PINS"], "lines": ["Inside, five stacks of pins are pushed down by springs.", "Each stack is split in two, at a different height."], "beat": {"type": "lock_pins", "key": "none", "highlight": true}},
+  {"chip": "PART 2 · WRONG KEY", "title": "STUCK ACROSS THE GAP", "accent": ["STUCK"], "lines": ["The wrong key lifts the pins to random heights.", "They jam across the gap, so the cylinder can't turn."], "beat": {"type": "lock_pins", "key": "wrong", "event_line": 0, "result_line": 1}},
+  {"chip": "PLOT TWIST", "title": "THE RIGHT KEY", "accent": ["RIGHT"], "lines": ["The right key lifts every split to the exact same line.", "Now nothing crosses the gap."], "beat": {"type": "lock_pins", "key": "right", "event_line": 0, "result_line": 1}},
+  {"chip": "PART 3 · TURN", "title": "CAM PULLS THE BOLT", "accent": ["BOLT"], "lines": ["The cylinder turns, and a cam pulls the bolt back. The door opens."], "beat": {"type": "lock_turn"}}
+ ],
+ "closer": {"title": "FIVE HEIGHTS.\nONE KEY.", "accent": ["ONE"], "line": "Five exact heights. That's all your key is.", "beat": {"type": "lock_turn"}},
+ "claims": [{"text": "pin tumbler locks use spring-loaded pin stacks and a shear line", "source": "https://en.wikipedia.org/wiki/Pin_tumbler_lock"}],
+ "metadata": {"title": "Your key is just five tiny heights", "description": "x", "tags": ["lock"]}}

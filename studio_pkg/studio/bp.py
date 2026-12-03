@@ -109,10 +109,10 @@ class Story:
     @classmethod
     def from_timeline(cls, tl):
         """Build a Story from timeline.json (see timeline.py)."""
-        ch = [(c["t0"], c["chip"], c["title"], set(a.upper() for a in c["accent"])) for c in tl["chapters"]]
+        ch = [(c["t0"], c["chip"], c["title"], set(a.upper().strip("?.!,") for a in c["accent"])) for c in tl["chapters"]]
         ln = [(l["start"], l["end"], l["text"]) for l in tl["lines"]]
         c = tl["closer"]
-        return cls(tl["topic_label"], tl["duration"], ch, ln, (c["t0"], c["title"], set(a.upper() for a in c["accent"])))
+        return cls(tl["topic_label"], tl["duration"], ch, ln, (c["t0"], c["title"], set(a.upper().strip("?.!,") for a in c["accent"])))
 
     def t_of(self, chapter_index):
         """start time of chapter i (closer = len(chapters))."""
@@ -137,7 +137,7 @@ class Story:
         layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         d = ImageDraw.Draw(layer)
         A = lambda c, a: c + (int(255 * clamp01(a)),)
-        fin = clamp01(t / 0.4) * clamp01((self.dur - t) / 0.4)
+        fin = clamp01((self.dur - t) / 0.4)  # never fade in: frame 0 must be fully lit
         # HUD
         ha = fin * (1 - (seg(t, self.closer[0] - 0.3, self.closer[0]) if self.closer else 0))
         d.rectangle([60, 120, 84, 144], outline=A(ACC, ha), width=3)
@@ -159,7 +159,7 @@ class Story:
         if ci is not None:
             t0, chip, title, acc = self.chapters[ci]
             t1 = self.chapters[ci + 1][0] if ci + 1 < n else (self.closer[0] if self.closer else self.dur)
-            a = clamp01((t - t0) / 0.35) * clamp01((t1 - t) / 0.25) * fin
+            a = (1.0 if ci == 0 else clamp01((t - t0) / 0.35)) * clamp01((t1 - t) / 0.25) * fin
             rise = (1 - ease_out(seg(t, t0, t0 + 0.45))) * 26
             if chip:
                 f = mono(26)
@@ -307,3 +307,82 @@ def cam_path(t, keys):
             k = ease(seg(t, t0, t1))
             return lerp(z0, z1, k), lerp(x0, x1, k), lerp(y0, y1, k)
     return keys[-1][1:]
+
+
+# ------------------------------------------------------------------ depth helpers (v3 look)
+from PIL import ImageFilter as _IF, ImageChops as _IC
+
+
+def shade_rect(dr, x0, y0, x1, y1, top, bot, outline=None, width=0, r=0, rim=0.35):
+    """Rounded rect with a vertical metal gradient + a light rim on the upper edge."""
+    bx0, by0, bx1, by1 = S(x0), S(y0), S(x1), S(y1)
+    w, h = max(2, bx1 - bx0), max(2, by1 - by0)
+    g = np.linspace(0, 1, h)[:, None, None]
+    arr = (np.array(top, np.float32) * (1 - g) + np.array(bot, np.float32) * g)
+    arr = np.broadcast_to(arr, (h, w, 3)).astype(np.uint8)
+    # soft vertical sheen: brighter band at ~30% of the width
+    xs = np.linspace(0, 1, w)[None, :, None]
+    sheen = (np.exp(-((xs - 0.3) ** 2) / 0.02) * 22).astype(np.float32)
+    arr = np.clip(arr.astype(np.float32) + sheen, 0, 255).astype(np.uint8)
+    tile = Image.fromarray(arr)
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], radius=S(r) if r else 0, fill=255)
+    dr.img.paste(tile, (bx0, by0), mask)
+    if rim > 0:
+        lite = mix(top, (255, 255, 255), 0.55)
+        dr.line([(x0 + r * 0.6, y0 + 2), (x1 - r * 0.6, y0 + 2)], mix(top, lite, rim), 2)
+    if outline:
+        dr.rect(x0, y0, x1, y1, outline=outline, width=width or 2, r=r)
+
+
+def soft_shadow(dr, x0, y0, x1, y1, spread=26, alpha=0.55, dx=10, dy=18):
+    """Blurred dark drop shadow under a box."""
+    pad = S(spread * 2)
+    bx0, by0, bx1, by1 = S(x0 + dx) - pad, S(y0 + dy) - pad, S(x1 + dx) + pad, S(y1 + dy) + pad
+    bx0, by0 = max(bx0, 0), max(by0, 0)
+    bx1, by1 = min(bx1, dr.img.width), min(by1, dr.img.height)
+    if bx1 <= bx0 or by1 <= by0:
+        return
+    region = dr.img.crop((bx0, by0, bx1, by1))
+    m = Image.new("L", region.size, 0)
+    ImageDraw.Draw(m).rectangle([S(x0 + dx) - bx0, S(y0 + dy) - by0, S(x1 + dx) - bx0, S(y1 + dy) - by0], fill=int(255 * alpha))
+    m = m.filter(_IF.GaussianBlur(S(spread) / 2))
+    dark = Image.new("RGB", region.size, (2, 4, 10))
+    dr.img.paste(Image.composite(dark, region, m), (bx0, by0))
+
+
+_VIG = None
+
+
+def _vignette():
+    global _VIG
+    if _VIG is None:
+        y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+        d = np.sqrt(((x - W / 2) / (W * 0.72)) ** 2 + ((y - H * 0.5) / (H * 0.62)) ** 2)
+        _VIG = np.clip(1 - 0.34 * np.clip(d - 0.55, 0, 1) ** 1.4 * 2.2, 0.55, 1)[..., None]
+    return _VIG
+
+
+def bloom_vignette(img, strength=0.5):
+    """Post: glow around bright accents (yellow/red/green HUD) + soft vignette. img: 1x RGB."""
+    a = np.asarray(img, np.float32)
+    small = img.resize((W // 4, H // 4), Image.BILINEAR)
+    s = np.asarray(small, np.float32)
+    lum = s.max(axis=2, keepdims=True)
+    bright = np.clip((lum - 170) / 85, 0, 1) * s
+    glow = Image.fromarray(bright.astype(np.uint8)).filter(_IF.GaussianBlur(7)).resize((W, H), Image.BILINEAR)
+    out = np.clip(a + np.asarray(glow, np.float32) * strength, 0, 255)
+    out = out * _vignette()
+    return Image.fromarray(out.astype(np.uint8))
+
+
+def dust(dr, t, n=22, seed=3):
+    """Slow floating specks so the background is never dead."""
+    import random
+    rnd = random.Random(seed)
+    for i in range(n):
+        bx, by, sp, ph, rr = rnd.uniform(40, 1040), rnd.uniform(520, 1440), rnd.uniform(6, 22), rnd.uniform(0, 6.28), rnd.uniform(1.5, 3.4)
+        x = bx + 14 * math.sin(t * 0.6 + ph)
+        y = (by - sp * t) % 920 + 520
+        a = 0.25 + 0.2 * math.sin(t * 1.3 + ph)
+        dr.ellipse(x, y, rr, fill=mix(BGC, LINE, a))
