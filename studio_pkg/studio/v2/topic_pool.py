@@ -57,6 +57,7 @@ def _similar(a, b):
 
 
 def made_topics(studio=STUDIO):
+    """What we already made: title + family + every narration word (a topic reworded is still the same video)."""
     out = []
     jobs = studio / "jobs"
     if jobs.is_dir():
@@ -64,8 +65,15 @@ def made_topics(studio=STUDIO):
             sb = _read(p / "storyboard.json", {}) or {}
             t = (sb.get("metadata") or {}).get("title")
             if t:
-                out.append(t)
+                text = " ".join([t] + [l for c in sb.get("chapters", []) for l in c.get("lines", [])
+                                       ] + [c.get("title", "") for c in sb.get("chapters", [])])
+                out.append({"title": t, "family": sb.get("family", ""), "words": _words(text)})
     return out
+
+
+def _contained(topic, words):
+    tw = _words(topic)
+    return len(tw & words) / max(1, len(tw))
 
 
 def rejected_notes(studio=STUDIO):
@@ -90,10 +98,12 @@ def score_topics(ideas, research, made, rejected):
         if not ev or not it.get("topic"):
             continue  # no measured demand -> no place in the pool
         demand = 100.0 * (sum(v["signal"] for v in ev) / len(ev)) / top
-        sim_made = max([_similar(it["topic"], m) for m in made] or [0])
-        sim_rej = max([_similar(it["topic"], r.get("title", "") + " " + r.get("note", "")) for r in rejected] or [0])
-        novelty = 100.0 - 70 * (sim_made > 0.45) - 50 * (sim_rej > 0.35)
         fam = it.get("family", "none") if it.get("family") in FAMILIES else "none"
+        made_same = max([_contained(it["topic"], m["words"]) for m in made if m["family"] in (fam, "")] or [0])
+        rej = max([_contained(it["topic"], _words(r.get("title", "") + " " + r.get("note", "") + " " + r.get("topic", "")))
+                   for r in rejected] or [0])
+        rej_family = any(r.get("family") == fam and r.get("whole_family") for r in rejected)
+        novelty = max(0.0, 100.0 - 70 * (made_same >= 0.5) - 60 * (rej >= 0.5) - 60 * rej_family)
         fit = max(0.0, min(1.0, float(it.get("fit") or 0)))
         evidence = [{"id": v["id"], "title": v["title"][:90], "views": v["views"], "views_per_day": v["views_per_day"],
                      "multiple": v["multiple"], "url": v["url"]} for v in sorted(ev, key=lambda v: -v["signal"])[:3]]
@@ -108,6 +118,11 @@ def score_topics(ideas, research, made, rejected):
             w["topics"].append({"topic": row["topic"], "score": round(0.75 * demand + 0.25 * novelty), "evidence": evidence[:1]})
             w["demand"] = max(w["demand"], round(demand))
     topics.sort(key=lambda r: -r["score"])
+    kept = []  # one idea per angle: drop a topic that is mostly the same words as a better one in the same family
+    for t in topics:
+        if not any(k["family"] == t["family"] and _contained(t["topic"], _words(k["topic"])) >= 0.6 for k in kept):
+            kept.append(t)
+    topics = kept
     wishlist = sorted(wish.values(), key=lambda w: (-w["demand"], -len(w["topics"])))
     for w in wishlist:
         w["topics"].sort(key=lambda t: -t["score"])
@@ -126,7 +141,7 @@ def build(studio=STUDIO, ask=None, force=False):
     made, rejected = made_topics(studio), rejected_notes(studio)
     rows = [{"id": v["id"], "title": v["title"], "views_per_day": v["views_per_day"], "multiple": v["multiple"]}
             for v in research["videos"][:90]]
-    user = json.dumps({"evidence": rows, "made": made[:60], "rejected": [r.get("title", "") + " — " + r.get("note", "")
+    user = json.dumps({"evidence": rows, "made": [m["title"] for m in made][:60], "rejected": [r.get("title", "") + " — " + r.get("note", "")
                                                                          for r in rejected][:30]}, ensure_ascii=False)
     ask = ask or (lambda s, u: llm.ask(s, u, model=llm.HAIKU, max_tokens=3500, job="topic-pool", step="pool"))
     ideas = llm.parse_json(ask(POOL_PROMPT, user)).get("topics", [])

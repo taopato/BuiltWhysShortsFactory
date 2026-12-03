@@ -101,6 +101,17 @@ class TopicPoolTests(unittest.TestCase):
         self.tp.build(self.studio, ask=lambda s, u: calls.append(1) or json.dumps(self.ideas))
         self.assertEqual(len(calls), 1)
 
+    def test_whole_family_rejection_and_duplicate_angles(self):
+        (self.studio / "topic_feedback.jsonl").write_text(
+            json.dumps({"family": "locks", "whole_family": True, "title": "tape", "note": "owner disliked"}) + "\n",
+            encoding="utf-8")
+        self.ideas["topics"].append({"topic": "Why don't elevators fall when the cables snap at all?", "family": "elevator",
+                                     "fit": 0.9, "evidence": ["e1"]})
+        pool = self.build()
+        lock = next(t for t in pool["topics"] if t["family"] == "locks")
+        self.assertLessEqual(lock["novelty"], 40)
+        self.assertEqual(sum(1 for t in pool["topics"] if t["family"] == "elevator"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
