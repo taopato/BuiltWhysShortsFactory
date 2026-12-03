@@ -17,9 +17,9 @@ PRICES = {"claude-sonnet-5-5": (2.0, 10.0, 0.10), "claude-haiku-5-5": (0.10, 0.5
 SONNET = os.environ.get("BW_MODEL_AUTHOR", "claude-sonnet-5-5")
 HAIKU = os.environ.get("BW_MODEL_LIGHT", "claude-haiku-5-5")
 LEDGER = os.environ.get("BW_USAGE_LOG", "/data/storage/studio/api_usage.jsonl")
-CAPS = {"month": float(os.environ.get("BW_MONTH_CAP", "4.00")),
-        "day": float(os.environ.get("BW_DAY_CAP", "0.25")),
-        "video": float(os.environ.get("BW_VIDEO_CAP", "0.06"))}
+CAPS = {"month": min(4.00, float(os.environ.get("BW_MONTH_CAP", "4.00"))),
+        "day": min(0.25, float(os.environ.get("BW_DAY_CAP", "0.25"))),
+        "video": min(0.06, float(os.environ.get("BW_VIDEO_CAP", "0.06")))}
 
 
 class BudgetStop(Exception):

@@ -30,7 +30,8 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
   `local_catalog.py` içindeki onaylı şablonları üretir. Şu an iki şablon var:
   `door_lock` ve `tape_hook`. Bunlar bitince worker boşta bekler.
 - **Ücretli mod:** 3 Aralık'ta canlı worker'da denendi. Araştırma/worker harcaması devralma kontrolünde 0,171903 $;
-  son ücretli üretimler tamamlanmadı. Claude aktarımına göre canlı tavanlar 0,10 $/video, 0,30 $/gün, 4 $/ay; Codex değiştirmedi.
+  son ücretli üretimler tamamlanmadı. Canlı tavanlar 0,10 $/video, 0,30 $/gün, 4 $/ay; yerel kodda değişmez
+  0,06 $/video ve 0,25 $/gün üst sınırı yeniden korunuyor. Canlı ortam henüz değişmedi.
 - **Sunucu:** studio-worker, studio-research ve studio-ingest çalışıyor. Worker “no drawable topic above the score floor” durumunda.
   Yayın ayarı bu devirde değiştirilmedi. Yeni doğruluk düzeltmesi henüz sunucuda değil.
 - **Commit'leme:** `.claude/` ve `.serena/` klasörleri ile `pytest-cache-files-*` commit'lenmez.
@@ -60,6 +61,12 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 ---
 
 ## Kayıtlar (en yeni en üstte)
+
+### 2026-12-03 — Codex (bütçe sınırı)
+- Canlı worker salt okunur kontrolde `idle`; harcama 0,171903 $, video ortam sınırı 0,10 $.
+- `llm.py` ortam ayarları video/gün/ay sınırlarını 0,06/0,25/4,00 $ üzerine çıkaramıyor; daha düşük değer kabul ediyor.
+- İki yeni sahte ortam testi geçti. Canlı API çağrısı, dağıtım ve servis yeniden başlatması yapılmadı.
+- Sıradaki: Runbook onay adımından sonra kod ve ortam sınırlarını canlıda eşitle; önce konu doğruluğunu API'siz dene.
 
 ### 2026-12-03 — Codex
 - Devralma: canlı üç Studio servisi çalışıyor, worker çizilebilir aday bulamadığı için bekliyor.
