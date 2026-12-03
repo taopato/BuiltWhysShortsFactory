@@ -75,12 +75,12 @@ def step_storyboard(job, topic):
     p = os.path.join(job, "storyboard.json")
     if os.path.exists(p):
         return json.load(open(p))
-    sb = llm.parse_json(llm.ask(P.STORYBOARD, f"Topic: {topic}", max_tokens=1800, job=job, step="storyboard"))
+    sb = llm.parse_json(llm.ask(P.STORYBOARD, f"Topic: {topic}", max_tokens=3200, job=job, step="storyboard"))
     if sb.get("error"):
         raise ValueError(f"model says topic does not fit the beats: {sb['error']}")
     probs = validate(sb)
     if probs:
-        sb = llm.parse_json(llm.ask(P.REPAIR, json.dumps({"problems": probs, "storyboard": sb}), max_tokens=1800,
+        sb = llm.parse_json(llm.ask(P.REPAIR, json.dumps({"problems": probs, "storyboard": sb}), max_tokens=3200,
                                     job=job, step="repair"))
         probs = validate(sb)
         if probs:
@@ -104,7 +104,7 @@ def step_factcheck(job, sb):
                                 job=job, step="factcheck"))
     if not fc.get("ok"):
         sb = llm.parse_json(llm.ask(P.REPAIR, json.dumps({"problems": fc.get("issues", []), "storyboard": sb}),
-                                    max_tokens=1800, job=job, step="fact_repair"))
+                                    max_tokens=3200, job=job, step="fact_repair"))
         if validate(sb):
             raise ValueError("storyboard invalid after fact repair")
         fc = llm.parse_json(llm.ask(P.FACTCHECK, "SCRIPT:\n" + "\n".join(lines_of(sb)) + f"\n\nSOURCES:\n{src}",
