@@ -18,6 +18,25 @@ RESULTS = {"ready_for_review": "Panele geldi", "rejected_auto": "Kalite kontrol�
 WORKER = {"producing": "Video üretiyor", "revising": "Revizyon yapıyor", "idle": "Bekliyor",
           "planning": "Konu planlıyor", "error": "Hata"}
 STALE_SECONDS = 20 * 60
+FAMILY_TR = {"elevator": "asansör", "locks": "kilit", "pressure_shape": "basınç ve şekil", "measuring": "ölçüm",
+             "plumbing": "tesisat"}
+REASONS = [  # worker's technical reason -> one plain Turkish sentence for the owner
+    ("videos waiting", "Stok dolu, şimdilik yeni video gerekmiyor."),
+    ("daily limit", "Bugünkü video sınırı doldu, yarın devam edecek."),
+    ("paid topic attempts failed", "Bugün iki deneme başarısız oldu, yarın yeniden deneyecek."),
+    ("failed attempts today", "Bugün çok deneme başarısız oldu, yarın devam edecek."),
+    ("no drawable topic", "Çizebildiğimiz yeni konu kalmadı; yeni çizim türleri ekleniyor."),
+    ("no unused local templates", "Hazır şablon kalmadı."),
+    ("cap", "Bugünkü Claude bütçesi doldu, yarın devam edecek."),
+    ("no topics", "Konu listesi boş."),
+]
+
+
+def plain_reason(reason: str) -> str:
+    for key, text in REASONS:
+        if key in (reason or ""):
+            return text
+    return reason or ""
 
 
 def _read(path: Path, default: Any = None) -> Any:
@@ -67,7 +86,7 @@ def job_view(job_dir: Path, now: float) -> dict[str, Any]:
     }
 
 
-def snapshot(studio_dir: Path, now: float | None = None) -> dict[str, Any]:
+def snapshot(studio_dir: Path, now: float | None = None, stock: dict[str, int] | None = None) -> dict[str, Any]:
     now = now or time.time()
     hb = _read(studio_dir / "studio_heartbeat.json", {}) or {}
     jobs_dir = studio_dir / "jobs"
@@ -91,7 +110,20 @@ def snapshot(studio_dir: Path, now: float | None = None) -> dict[str, Any]:
         "wishlist": [{"family": w["family"], "demand": w["demand"], "count": len(w.get("topics", [])),
                       "example": (w.get("topics") or [{}])[0].get("topic", "")} for w in pool.get("wishlist", [])[:5]],
     }
+    if active:
+        j = active[0]
+        idx = next((i for i, s in enumerate(j["steps"]) if s["state"] == "active"), None)
+        step = f"{j['steps'][idx]['label']} ({idx + 1}/{len(j['steps'])})" if idx is not None else "başlıyor"
+        eta = f", yaklaşık {round(j['eta_seconds'] / 60) or 1} dk kaldı" if j.get("eta_seconds") else ""
+        headline = f"“{j['title']}” videosu hazırlanıyor: {step}, %{j['overall']}{eta}."
+    elif hb.get("state") == "revising":
+        headline = "Gönderdiğiniz revizyon hazırlanıyor."
+    else:
+        headline = "Şu an beklemede. " + plain_reason(hb.get("reason", ""))
+    next_topics = [{"topic": t["topic"], "family": FAMILY_TR.get(t["family"], t["family"])}
+                   for t in pool.get("topics", []) if t.get("state") == "pending"][:3]
     return {
+        "headline": headline, "next_topics": next_topics, "stock": stock or {},
         "pool": pool_view,
         "worker": {"state": hb.get("state", "unknown"), "label": WORKER.get(hb.get("state", ""), "Bilinmiyor"),
                    "reason": hb.get("reason", ""), "updated": hb.get("ts", ""), "spent": hb.get("spent", {})},

@@ -816,4 +816,10 @@ except ImportError:
 
 @app.get("/api/studio/progress", dependencies=[Depends(authenticate)])
 def studio_progress() -> dict[str, Any]:
-    return studio_snapshot(ROOT / "storage" / "studio")
+    with store() as data:
+        rows = data.connection.execute(
+            "SELECT status FROM jobs WHERE source_job_id<>'' AND status IN ('pending_review','approved') "
+            "AND replace(manifest_path, char(92), '/') LIKE '%/studio/jobs/%'").fetchall()
+        target = int(data.setting("studio_stock_target", "25") or 25)
+    stock = {"ready": len(rows), "approved": sum(1 for r in rows if r[0] == "approved"), "target": target}
+    return studio_snapshot(ROOT / "storage" / "studio", stock=stock)

@@ -221,6 +221,19 @@ class IngestTests(unittest.TestCase):
         self.run_ingest(datetime.now(timezone.utc) + timedelta(hours=13))
         self.assertEqual(self.store.queue.get_job(job_id)["status"], "approved")
 
+    def test_panel_reject_that_clears_manifest_still_feeds_the_topic_pool(self):
+        studio_job(self.jobs, "k1")
+        self.run_ingest()
+        job_id = self._ingested_id("k1")
+        self.store.queue.decide(job_id, "rejected", "konu ilgi çekici değil")
+        self.store.connection.execute("UPDATE jobs SET manifest_path='', video_path='' WHERE id=?", (job_id,))
+        self.store.connection.commit()
+        self.run_ingest()
+        fb = (self.root / "studio" / "topic_feedback.jsonl").read_text(encoding="utf-8")
+        self.assertIn("konu ilgi çekici değil", fb)
+        self.assertEqual(json.loads((self.jobs / "k1" / "status.json").read_text(encoding="utf-8"))["state"],
+                         "rejected_by_owner")
+
 
 if __name__ == "__main__":
     unittest.main()

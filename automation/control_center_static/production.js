@@ -27,7 +27,16 @@
   .sp-ok{color:#50e196}
   .sp-bad{color:#ff5c5c}
   .sp-wait{color:#ffc53d}
-  .sp-muted{opacity:.7}`;
+  .sp-muted{opacity:.7}
+  .sp-summary{padding:4px 2px 10px}
+  .sp-headline{font-size:1.05rem;font-weight:600;margin:0 0 10px;line-height:1.45}
+  .sp-stock{display:flex;align-items:baseline;gap:10px;margin-top:6px}
+  .sp-stock b{font-size:1.3rem}
+  .sp-bar-stock>i{background:linear-gradient(90deg,#5aa9ff,#50e196)}
+  .sp-next ol{margin:6px 0 0 18px;padding:0}
+  .sp-next li{margin:3px 0}
+  .sp-details{margin-top:8px;border-top:1px solid rgba(255,255,255,.06);padding-top:8px}
+  .sp-details>summary{cursor:pointer;opacity:.8;font-size:.9rem}`;
   document.head.appendChild(style);
 
   const e = v => (typeof esc === 'function' ? esc(String(v == null ? '' : v)) : String(v == null ? '' : v));
@@ -74,9 +83,24 @@
     const busy = d.active.length > 0;
     live.textContent = busy ? 'CANLI' : d.worker.label.toLocaleUpperCase('tr-TR');
     live.className = `chip ${busy ? 'approved' : d.worker.state === 'error' ? 'rejected' : 'pending_review'}`;
-    let html = busy
-      ? d.active.map(jobCard).join('')
-      : `<p>Üretim hattı şu an: <b>${e(d.worker.label)}</b>${d.worker.reason ? ` <span class="sp-muted">(${e(d.worker.reason)})</span>` : ''}</p>`;
+    // --- simple summary: one sentence, stock, next three topics ---
+    const st = d.stock || {};
+    const target = st.target || 25, ready = st.ready || 0;
+    const fill = Math.min(100, Math.round(100 * ready / target));
+    let html = `<div class="sp-summary"><p class="sp-headline">${e(d.headline || '')}</p>`;
+    if (busy) {
+      const j = d.active[0];
+      html += `<div class="sp-bar"><i style="width:${j.overall}%"></i></div>`;
+    }
+    html += `<div class="sp-stock"><span>Hazır video stoku</span><b>${ready} / ${target}</b>`
+      + `<small class="sp-muted">${st.approved || 0} tanesi onaylı</small></div>`
+      + `<div class="sp-bar sp-bar-stock"><i style="width:${fill}%"></i></div>`;
+    if ((d.next_topics || []).length) {
+      html += `<div class="sp-next"><span class="sp-muted">Sıradaki konular</span><ol>${d.next_topics.map(t =>
+        `<li>${e(t.topic)} <span class="sp-muted">· ${e(t.family)}</span></li>`).join('')}</ol></div>`;
+    }
+    html += `</div><details class="sp-details"><summary>Ayrıntılar</summary>`;
+    html += busy ? d.active.map(jobCard).join('') : '';
     if (d.revisions.length) {
       html += `<div class="sp-sub"><h4>Revizyonlar</h4>${d.revisions.map(r => {
         const [lbl, cls] = revState[r.state] || [r.state, 'sp-muted'];
@@ -96,7 +120,7 @@
       }).join('')}</div>`;
     }
     const pool = d.pool || {};
-    const fam = { elevator: 'Asansör', locks: 'Kilit', pressure_shape: 'Basınç/şekil', measuring: 'Ölçüm' };
+    const fam = { elevator: 'Asansör', locks: 'Kilit', pressure_shape: 'Basınç/şekil', measuring: 'Ölçüm', plumbing: 'Tesisat' };
     const tstate = { pending: ['Sırada', 'sp-muted'], producing: ['Üretiliyor', 'sp-wait'], ready_for_review: ['Panele geldi', 'sp-ok'],
       rejected_auto: ['Elendi', 'sp-bad'], failed: ['Hata', 'sp-bad'] };
     const k = n => (n >= 1000000 ? (n / 1000000).toFixed(1) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'B' : String(n || 0));
@@ -116,7 +140,10 @@
     }
     const spent = (d.worker && d.worker.spent) || {};
     html += `<p class="sp-muted" style="margin-top:10px;font-size:.8rem">Bu ay Claude harcaması: $${Number(spent.month || 0).toFixed(3)}</p>`;
+    html += `</details>`;
+    const open = box.querySelector('details.sp-details')?.open;  // keep "Ayrıntılar" open across refreshes
     box.innerHTML = html;
+    if (open) box.querySelector('details.sp-details').open = true;
   }
 
   async function refresh() {

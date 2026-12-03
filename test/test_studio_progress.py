@@ -68,6 +68,26 @@ class StudioProgressTests(unittest.TestCase):
         self.assertEqual(snap["queued_revisions"], 1)
         self.assertEqual(snap["revisions"][0]["type"], "hook")
 
+    def test_plain_summary_for_the_owner(self):
+        write(self.studio / "studio_heartbeat.json",
+              {"state": "idle", "reason": "2 paid topic attempts failed today; paused until tomorrow (raw outputs saved)"})
+        write(self.studio / "topic_pool.json", {"topics": [
+            {"topic": "Why are portholes round?", "family": "pressure_shape", "score": 80, "state": "pending"},
+            {"topic": "Done one", "family": "elevator", "score": 90, "state": "ready_for_review"}], "wishlist": []})
+        snap = snapshot(self.studio, self.now, stock={"ready": 3, "approved": 1, "target": 25})
+        self.assertEqual(snap["headline"], "Şu an beklemede. Bugün iki deneme başarısız oldu, yarın yeniden deneyecek.")
+        self.assertEqual(snap["next_topics"], [{"topic": "Why are portholes round?", "family": "basınç ve şekil"}])
+        self.assertEqual(snap["stock"]["target"], 25)
+
+    def test_headline_names_the_video_and_the_step(self):
+        n = self.now
+        steps = {"script": {"state": "done", "started": n - 60, "ended": n - 50},
+                 "voice": {"state": "active", "started": n - 10}}
+        write(self.studio / "jobs" / "j2" / "progress.json",
+              {"title": "Why portholes are round", "started": n - 60, "updated": n, "steps": steps, "result": ""})
+        snap = snapshot(self.studio, self.now)
+        self.assertIn("“Why portholes are round” videosu hazırlanıyor: Seslendirme (2/7)", snap["headline"])
+
 
 if __name__ == "__main__":
     unittest.main()

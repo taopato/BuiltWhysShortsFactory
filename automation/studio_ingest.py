@@ -357,9 +357,18 @@ def auto_approve(store: ControlCenterStore, now: datetime) -> list[str]:
     return done
 
 
+def _rejected_studio_rows(store: ControlCenterStore, studio_jobs: Path) -> list[dict[str, Any]]:
+    """The panel clears manifest_path when the owner rejects, so rejected studio rows are found by their studio folder."""
+    rows = store.connection.execute(
+        "SELECT * FROM jobs WHERE source_job_id<>'' AND status IN ('rejected','failed')").fetchall()
+    return [dict(r) for r in rows if (studio_jobs / str(r["source_job_id"]) / "storyboard.json").is_file()]
+
+
 def sync_back(store: ControlCenterStore, studio_jobs: Path) -> int:
     changed = 0
-    for r in _studio_rows(store, tuple(STATUS_BACK)):
+    rows = {r["id"]: r for r in _studio_rows(store, tuple(STATUS_BACK))}
+    rows.update({r["id"]: r for r in _rejected_studio_rows(store, studio_jobs)})
+    for r in rows.values():
         p = studio_jobs / r["source_job_id"] / "status.json"
         st = read_json(p)
         if st and st.get("state") != STATUS_BACK[r["status"]]:
