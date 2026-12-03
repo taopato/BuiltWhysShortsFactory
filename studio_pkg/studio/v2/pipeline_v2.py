@@ -100,7 +100,7 @@ def step_factcheck(job, sb):
         return sb
     src = "\n\n".join(f"[{i + 1}] {c['source']}\n{excerpt(c['source'])}" for i, c in enumerate(sb.get("claims", [])[:3]))
     script = "\n".join(lines_of(sb)) + "\nCLAIMS: " + json.dumps(sb.get("claims", []))
-    fc = llm.parse_json(llm.ask(P.FACTCHECK, f"SCRIPT:\n{script}\n\nSOURCES:\n{src}", model=llm.HAIKU, max_tokens=700,
+    fc = llm.parse_json(llm.ask(P.FACTCHECK, f"SCRIPT:\n{script}\n\nSOURCES:\n{src}", model=llm.HAIKU, max_tokens=1500,
                                 job=job, step="factcheck"))
     if not fc.get("ok"):
         sb = llm.parse_json(llm.ask(P.REPAIR, json.dumps({"problems": fc.get("issues", []), "storyboard": sb}),
@@ -108,7 +108,7 @@ def step_factcheck(job, sb):
         if validate(sb):
             raise ValueError("storyboard invalid after fact repair")
         fc = llm.parse_json(llm.ask(P.FACTCHECK, "SCRIPT:\n" + "\n".join(lines_of(sb)) + f"\n\nSOURCES:\n{src}",
-                                    model=llm.HAIKU, max_tokens=700, job=job, step="factcheck2"))
+                                    model=llm.HAIKU, max_tokens=1500, job=job, step="factcheck2"))
         if not fc.get("ok"):
             json.dump(fc, open(p + ".failed", "w"), indent=2)
             raise ValueError("fact-check failed twice")

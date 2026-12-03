@@ -74,7 +74,8 @@ def main():
             waiting = sum(1 for s in js if s["state"] in ("ready_for_review", "approved"))
             today = datetime.date.today().isoformat()
             made_today = sum(1 for s in js if s.get("updated", "")[:10] == today and s["state"] in
-                             ("ready_for_review", "rejected_auto", "failed"))
+                             ("ready_for_review", "rejected_auto", "approved", "published"))
+            failed_today = sum(1 for s in js if s.get("updated", "")[:10] == today and s["state"] == "failed")
             from pathlib import Path
             from local_catalog import choose as choose_local
             import topic_pool
@@ -85,6 +86,8 @@ def main():
                 beat("idle", reason=f"{waiting} videos waiting (target {TARGET})")
             elif made_today >= DAILY:
                 beat("idle", reason=f"daily limit {DAILY} videos reached")
+            elif failed_today >= 6:
+                beat("idle", reason=f"{failed_today} failed attempts today; waiting until tomorrow")
             elif choose_local(Path(JOBS)):  # owner-approved templates first: free
                 beat("producing", mode="local", api=False)
                 subprocess.run([sys.executable, os.path.join(V2, "pipeline_v2.py"), "--next-local"], check=True)
