@@ -81,7 +81,18 @@ def snapshot(studio_dir: Path, now: float | None = None) -> dict[str, Any]:
             r = _read(p, {}) or {}
             revisions.append({"id": r.get("rev_id"), "type": r.get("type"), "note": r.get("note", "")[:160],
                               "state": r.get("state"), "reason": r.get("reason", "")[:200], "changed": r.get("changed", "")})
+    pool = _read(studio_dir / "topic_pool.json", {}) or {}
+    research = _read(studio_dir / "research" / "latest.json", {}) or {}
+    pool_view = {
+        "research_at": research.get("fetched_at", ""), "videos_measured": len(research.get("videos", [])),
+        "topics": [{"topic": t["topic"], "family": t["family"], "score": t.get("score", 0), "demand": t.get("demand", 0),
+                    "state": t.get("state", "pending"),
+                    "best": (t.get("evidence") or [{}])[0]} for t in pool.get("topics", [])[:8]],
+        "wishlist": [{"family": w["family"], "demand": w["demand"], "count": len(w.get("topics", [])),
+                      "example": (w.get("topics") or [{}])[0].get("topic", "")} for w in pool.get("wishlist", [])[:5]],
+    }
     return {
+        "pool": pool_view,
         "worker": {"state": hb.get("state", "unknown"), "label": WORKER.get(hb.get("state", ""), "Bilinmiyor"),
                    "reason": hb.get("reason", ""), "updated": hb.get("ts", ""), "spent": hb.get("spent", {})},
         "active": active, "recent": recent, "revisions": revisions,

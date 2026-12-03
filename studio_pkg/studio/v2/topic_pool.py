@@ -1,0 +1,166 @@
+"""Viral topic pool: real demand data -> scored topics we can draw (+ a wishlist of families worth building).
+
+Input  <studio>/research/latest.json   (automation/studio_research.py, weekly, YouTube Data API, no model)
+       <studio>/topic_feedback.jsonl   (owner rejected a topic in the panel)
+       jobs/*/storyboard.json          (what we already made)
+Output <studio>/topic_pool.json
+
+One Haiku call per research refresh (~$0.002) turns video titles into topics and maps each to a beat family.
+The SCORE is computed here from measured numbers, not by the model:
+  demand   0-100  mean "signal" of the evidence videos (views/day and views-vs-channel-size, log scaled)
+  fit      0-100  how well an existing beat family can show it (model estimate, only gates/weights)
+  novelty  0-100  not already made, not like something the owner rejected
+  score = 0.55 demand + 0.25 fit + 0.20 novelty        (wishlist: 0.75 demand + 0.25 novelty)
+"""
+import json, os, re, time
+from pathlib import Path
+
+import llm
+
+STUDIO = Path(os.environ.get("BW_STUDIO_DIR", "/data/storage/studio"))
+FAMILIES = {
+    "elevator": "elevator shaft, car falling, ropes snapping, speed governor, safety wedges gripping a rail",
+    "locks": "pin tumbler lock cut open, key cuts and pin heights, cylinder turning a bolt",
+    "pressure_shape": "airliner, windows, pressurised panels, cracks at sharp corners, round vs square holes, tanks/vessels",
+    "measuring": "tape measure with sliding end hook",
+}
+MIN_SCORE = 55
+MIN_FIT = 0.6
+
+POOL_PROMPT = """You turn trending YouTube Shorts titles into topic ideas for BuiltWhys (English Shorts explaining why
+everyday things are built the way they are, animated as technical drawings). Use ONLY the evidence given.
+For each idea pick the visual family that can SHOW it, or "none" if no family below can draw it:
+""" + "\n".join(f"- {k}: {v}" for k, v in FAMILIES.items()) + """
+Rules: a topic is a concrete question about a real object/mechanism (no people, no news, no medical/financial advice,
+never how to defeat a lock/safety device). Merge near-duplicate titles into one idea. Avoid the "made" and "rejected"
+lists. "fit" = 0..1 how clearly that family can show the answer (1 = exactly what it draws).
+For "none", name the family we would need in 1-3 words (e.g. "seatbelt retractor").
+Output ONLY JSON: {"topics": [{"topic": "question", "hook": "first spoken line, <= 10 words",
+ "family": "elevator|locks|pressure_shape|measuring|none", "fit": 0.0, "needed_family": "", "evidence": ["videoId", ...],
+ "angle": "why people click, 6-12 words"}]}  Give 15-30 ideas."""
+
+
+def _read(p, default=None):
+    try:
+        return json.loads(Path(p).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def _words(s):
+    return {w for w in re.findall(r"[a-z]{3,}", s.lower()) if w not in {"why", "how", "the", "are", "does", "what", "with", "this", "that", "have", "they", "their", "from", "your"}}
+
+
+def _similar(a, b):
+    wa, wb = _words(a), _words(b)
+    return len(wa & wb) / max(1, len(wa | wb))
+
+
+def made_topics(studio=STUDIO):
+    out = []
+    jobs = studio / "jobs"
+    if jobs.is_dir():
+        for p in jobs.iterdir():
+            sb = _read(p / "storyboard.json", {}) or {}
+            t = (sb.get("metadata") or {}).get("title")
+            if t:
+                out.append(t)
+    return out
+
+
+def rejected_notes(studio=STUDIO):
+    p = studio / "topic_feedback.jsonl"
+    if not p.is_file():
+        return []
+    rows = []
+    for line in p.read_text(encoding="utf-8").splitlines():
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            pass
+    return rows
+
+
+def score_topics(ideas, research, made, rejected):
+    by_id = {v["id"]: v for v in research.get("videos", [])}
+    top = max([v["signal"] for v in by_id.values()] or [1.0])
+    topics, wish = [], {}
+    for it in ideas:
+        ev = [by_id[i] for i in it.get("evidence", []) if i in by_id]
+        if not ev or not it.get("topic"):
+            continue  # no measured demand -> no place in the pool
+        demand = 100.0 * (sum(v["signal"] for v in ev) / len(ev)) / top
+        sim_made = max([_similar(it["topic"], m) for m in made] or [0])
+        sim_rej = max([_similar(it["topic"], r.get("title", "") + " " + r.get("note", "")) for r in rejected] or [0])
+        novelty = 100.0 - 70 * (sim_made > 0.45) - 50 * (sim_rej > 0.35)
+        fam = it.get("family", "none") if it.get("family") in FAMILIES else "none"
+        fit = max(0.0, min(1.0, float(it.get("fit") or 0)))
+        evidence = [{"id": v["id"], "title": v["title"][:90], "views": v["views"], "views_per_day": v["views_per_day"],
+                     "multiple": v["multiple"], "url": v["url"]} for v in sorted(ev, key=lambda v: -v["signal"])[:3]]
+        row = {"topic": it["topic"].strip(), "hook": it.get("hook", ""), "family": fam, "fit": round(fit, 2),
+               "angle": it.get("angle", ""), "demand": round(demand), "novelty": round(novelty), "evidence": evidence}
+        if fam != "none" and fit >= MIN_FIT:
+            row["score"] = round(0.55 * demand + 0.25 * fit * 100 + 0.20 * novelty)
+            topics.append(row)
+        else:
+            need = (it.get("needed_family") or "new family").strip().lower()
+            w = wish.setdefault(need, {"family": need, "topics": [], "demand": 0})
+            w["topics"].append({"topic": row["topic"], "score": round(0.75 * demand + 0.25 * novelty), "evidence": evidence[:1]})
+            w["demand"] = max(w["demand"], round(demand))
+    topics.sort(key=lambda r: -r["score"])
+    wishlist = sorted(wish.values(), key=lambda w: (-w["demand"], -len(w["topics"])))
+    for w in wishlist:
+        w["topics"].sort(key=lambda t: -t["score"])
+        w["topics"] = w["topics"][:4]
+    return topics, wishlist
+
+
+def build(studio=STUDIO, ask=None, force=False):
+    research = _read(studio / "research" / "latest.json")
+    if not research or not research.get("videos"):
+        return None
+    pool_path = studio / "topic_pool.json"
+    old = _read(pool_path, {}) or {}
+    if not force and old.get("research_fetched_at") == research.get("fetched_at"):
+        return old
+    made, rejected = made_topics(studio), rejected_notes(studio)
+    rows = [{"id": v["id"], "title": v["title"], "views_per_day": v["views_per_day"], "multiple": v["multiple"]}
+            for v in research["videos"][:90]]
+    user = json.dumps({"evidence": rows, "made": made[:60], "rejected": [r.get("title", "") + " — " + r.get("note", "")
+                                                                         for r in rejected][:30]}, ensure_ascii=False)
+    ask = ask or (lambda s, u: llm.ask(s, u, model=llm.HAIKU, max_tokens=3500, job="topic-pool", step="pool"))
+    ideas = llm.parse_json(ask(POOL_PROMPT, user)).get("topics", [])
+    topics, wishlist = score_topics(ideas, research, made, rejected)
+    states = {t["topic"]: t for t in old.get("topics", [])}
+    for t in topics:  # keep production state across rebuilds
+        prev = states.get(t["topic"])
+        t["state"] = prev.get("state", "pending") if prev else "pending"
+        if prev and prev.get("job"):
+            t["job"] = prev["job"]
+    pool = {"built_at": time.time(), "research_fetched_at": research.get("fetched_at"), "topics": topics,
+            "wishlist": wishlist, "formula": "0.55 demand + 0.25 fit + 0.20 novelty"}
+    tmp = pool_path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(pool, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(pool_path)
+    return pool
+
+
+def choose(studio=STUDIO):
+    pool = _read(studio / "topic_pool.json", {}) or {}
+    for t in pool.get("topics", []):
+        if t.get("state") == "pending" and t.get("score", 0) >= MIN_SCORE:
+            return t
+    return None
+
+
+def mark(topic, state, job="", studio=STUDIO):
+    p = studio / "topic_pool.json"
+    pool = _read(p, {}) or {}
+    for t in pool.get("topics", []):
+        if t["topic"] == topic:
+            t["state"] = state
+            if job:
+                t["job"] = job
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(pool, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(p)

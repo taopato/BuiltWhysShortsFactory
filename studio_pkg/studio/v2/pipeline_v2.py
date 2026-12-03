@@ -85,6 +85,11 @@ def step_storyboard(job, topic):
         probs = validate(sb)
         if probs:
             raise ValueError("storyboard invalid after repair: " + "; ".join(probs[:5]))
+    if os.environ.get("BW_POOL_META"):  # measured demand from the topic pool travels with the video (ranking)
+        try:
+            sb["pool"] = json.loads(os.environ["BW_POOL_META"])
+        except ValueError:
+            pass
     json.dump(sb, open(p, "w"), indent=2)
     return sb
 
@@ -196,7 +201,7 @@ def main():
     job = os.path.join(JOBS, jid)
     os.makedirs(job, exist_ok=True)
     prev = json.loads(Path(job, "status.json").read_text(encoding="utf-8")) if Path(job, "status.json").exists() else {}
-    title = a.topic or ""
+    title = (a.topic or "").splitlines()[0] if a.topic else ""
     if a.storyboard:
         try:
             title = json.loads(Path(a.storyboard).read_text(encoding="utf-8")).get("metadata", {}).get("title", "")

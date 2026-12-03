@@ -9,7 +9,7 @@ Every 10 minutes:
   - budget stop -> wait (no partial spend)
 Env: BW_READY_TARGET=4, BW_DAILY_VIDEOS=2, BW_STUDIO_DIR=/data/storage/studio
 """
-import datetime, json, os, subprocess, sys, time
+import datetime, json, os, re, subprocess, sys, time
 
 V2 = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, V2)
@@ -75,41 +75,40 @@ def main():
             today = datetime.date.today().isoformat()
             made_today = sum(1 for s in js if s.get("updated", "")[:10] == today and s["state"] in
                              ("ready_for_review", "rejected_auto", "failed"))
-            q = load_q()
-            pending = [t for t in q if t["state"] == "pending"]
-            if PAID and len(pending) < 6 and last_plan != today:
-                last_plan = today
-                beat("planning", pending=len(pending))
-                plan(q)
-                continue
+            from pathlib import Path
+            from local_catalog import choose as choose_local
+            import topic_pool
+            if PAID and last_plan != today:  # rebuild the viral pool when new research landed (no-op otherwise)
+                if topic_pool.build() is not None:  # None = no research yet: try again next round
+                    last_plan = today
             if waiting >= TARGET:
                 beat("idle", reason=f"{waiting} videos waiting (target {TARGET})")
             elif made_today >= DAILY:
                 beat("idle", reason=f"daily limit {DAILY} videos reached")
+            elif choose_local(Path(JOBS)):  # owner-approved templates first: free
+                beat("producing", mode="local", api=False)
+                subprocess.run([sys.executable, os.path.join(V2, "pipeline_v2.py"), "--next-local"], check=True)
             elif not PAID:
-                from pathlib import Path
-                from local_catalog import choose
-                if choose(Path(JOBS)):
-                    beat("producing", mode="local", api=False)
-                    subprocess.run([sys.executable, os.path.join(V2, "pipeline_v2.py"), "--next-local"], check=True)
-                else:
-                    beat("idle", reason="no unused local templates")
-            elif not pending:
-                beat("idle", reason="no topics")
+                beat("idle", reason="no unused local templates (paid topic engine is off)")
             else:
-                t = pending[0]
-                t["state"] = "producing"
-                jid = t.get("job") or datetime.datetime.utcnow().strftime("%Y%m%d-%H%M%S")
-                t["job"] = jid
-                save_q(q)
-                beat("producing", topic=t["topic"], job=jid)
-                subprocess.run([sys.executable, os.path.join(V2, "pipeline_v2.py"), "--topic", t["topic"],
-                                "--allow-paid-api", "--job", jid])
-                st = json.load(open(os.path.join(JOBS, jid, "status.json"))).get("state", "failed")
-                t["state"] = "pending" if st == "waiting_budget" else st
-                save_q(q)
-                if st != "waiting_budget":
-                    continue
+                t = topic_pool.choose()
+                if not t:
+                    beat("idle", reason="no drawable topic above the score floor; see wishlist")
+                else:
+                    slug = re.sub(r"[^a-z0-9]+", "-", t["topic"].lower()).strip("-")[:40]
+                    jid = t.get("job") or f"pool-{datetime.datetime.utcnow():%m%d}-{slug}"
+                    topic_pool.mark(t["topic"], "producing", jid)
+                    beat("producing", topic=t["topic"], job=jid, score=t["score"])
+                    hint = (f"{t['topic']}\nUse visual family: {t['family']}. Hook idea: {t.get('hook', '')}. "
+                            f"Why viewers click: {t.get('angle', '')}")
+                    env = dict(os.environ, BW_POOL_META=json.dumps({"topic_score": t["score"], "demand": t["demand"],
+                                                                     "evidence": t.get("evidence", [])[:2]}))
+                    subprocess.run([sys.executable, os.path.join(V2, "pipeline_v2.py"), "--topic", hint,
+                                    "--allow-paid-api", "--job", jid], env=env)
+                    st = json.load(open(os.path.join(JOBS, jid, "status.json"))).get("state", "failed")
+                    topic_pool.mark(t["topic"], "pending" if st == "waiting_budget" else st, jid)
+                    if st != "waiting_budget":
+                        continue
         except llm.BudgetStop as e:
             beat("idle", reason=str(e))
         except Exception as e:

@@ -1,0 +1,106 @@
+import importlib.util
+import json
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+V2 = ROOT / "studio_pkg" / "studio" / "v2"
+sys.path.insert(0, str(V2))
+
+from automation.studio_research import score_rows  # noqa: E402
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(f"tp_{name}", V2 / f"{name}.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+NOW = datetime(2026, 12, 3, tzinfo=timezone.utc)
+
+
+def vid(vid_id, title, views, days, channel="c1"):
+    return {"id": vid_id, "statistics": {"viewCount": str(views)},
+            "snippet": {"title": title, "channelId": channel, "channelTitle": channel,
+                        "publishedAt": (NOW - timedelta(days=days)).isoformat().replace("+00:00", "Z")}}
+
+
+class ResearchScoringTests(unittest.TestCase):
+    def test_small_channel_outlier_beats_big_channel_average(self):
+        videos = {"a": vid("a", "Why elevators never fall", 900_000, 10, "small"),
+                  "b": vid("b", "Random big channel short", 900_000, 10, "big")}
+        rows = score_rows(videos, {"small": 5_000, "big": 5_000_000}, NOW)
+        self.assertEqual(rows[0]["id"], "a")
+        self.assertEqual(rows[0]["views_per_day"], 90_000)
+        self.assertGreater(rows[0]["multiple"], rows[1]["multiple"])
+
+
+class TopicPoolTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.studio = Path(self.tmp.name)
+        self.tp = load("topic_pool")
+        (self.studio / "research").mkdir()
+        research = {"fetched_at": "2026-12-03T10:00:00+00:00", "videos": [
+            {"id": "e1", "title": "Elevator cable snapped?", "views": 2_000_000, "views_per_day": 200_000, "multiple": 80,
+             "signal": 4.0, "url": "u1"},
+            {"id": "l1", "title": "How keys open locks", "views": 50_000, "views_per_day": 2_000, "multiple": 2,
+             "signal": 2.2, "url": "u2"},
+            {"id": "s1", "title": "Seatbelt locks when you yank it", "views": 3_000_000, "views_per_day": 300_000,
+             "multiple": 120, "signal": 4.2, "url": "u3"}]}
+        (self.studio / "research" / "latest.json").write_text(json.dumps(research), encoding="utf-8")
+        self.ideas = {"topics": [
+            {"topic": "Why don't elevators fall when cables snap?", "family": "elevator", "fit": 0.95, "evidence": ["e1"]},
+            {"topic": "How does a key lift lock pins?", "family": "locks", "fit": 0.9, "evidence": ["l1"]},
+            {"topic": "Why does a seatbelt lock when you yank it?", "family": "none", "fit": 0,
+             "needed_family": "seatbelt retractor", "evidence": ["s1"]},
+            {"topic": "Invented topic with no evidence", "family": "locks", "fit": 1, "evidence": ["nope"]}]}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def build(self, **kw):
+        return self.tp.build(self.studio, ask=lambda s, u: json.dumps(self.ideas), **kw)
+
+    def test_scores_come_from_measured_demand_and_undrawable_goes_to_wishlist(self):
+        pool = self.build()
+        topics = [t["topic"] for t in pool["topics"]]
+        self.assertEqual(topics[0], "Why don't elevators fall when cables snap?")
+        self.assertNotIn("Invented topic with no evidence", topics)  # no evidence, no place
+        self.assertEqual(pool["wishlist"][0]["family"], "seatbelt retractor")
+        self.assertGreater(pool["topics"][0]["score"], pool["topics"][1]["score"])
+
+    def test_owner_rejection_and_already_made_lower_novelty(self):
+        (self.studio / "topic_feedback.jsonl").write_text(
+            json.dumps({"title": "Your key is just five tiny heights", "note": "key lock pins boring"}) + "\n", encoding="utf-8")
+        job = self.studio / "jobs" / "j1"
+        job.mkdir(parents=True)
+        (job / "storyboard.json").write_text(json.dumps({"metadata": {"title": "Why don't elevators fall when cables snap"}}),
+                                             encoding="utf-8")
+        pool = self.build()
+        by = {t["topic"]: t for t in pool["topics"]}
+        self.assertLess(by["Why don't elevators fall when cables snap?"]["novelty"], 100)
+
+    def test_choose_mark_and_state_survives_rebuild(self):
+        self.build()
+        first = self.tp.choose(self.studio)
+        self.tp.mark(first["topic"], "ready_for_review", "job-1", self.studio)
+        self.assertNotEqual(self.tp.choose(self.studio)["topic"], first["topic"])
+        pool = self.build(force=True)
+        kept = next(t for t in pool["topics"] if t["topic"] == first["topic"])
+        self.assertEqual((kept["state"], kept["job"]), ("ready_for_review", "job-1"))
+
+    def test_no_rebuild_without_new_research(self):
+        calls = []
+        self.tp.build(self.studio, ask=lambda s, u: calls.append(1) or json.dumps(self.ideas))
+        self.tp.build(self.studio, ask=lambda s, u: calls.append(1) or json.dumps(self.ideas))
+        self.assertEqual(len(calls), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

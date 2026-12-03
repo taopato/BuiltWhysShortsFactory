@@ -95,6 +95,25 @@
           + `<span><b class="${ok ? 'sp-ok' : 'sp-bad'}">${e(j.result_label)}</b> <span class="sp-muted">${took}</span></span></div>`;
       }).join('')}</div>`;
     }
+    const pool = d.pool || {};
+    const fam = { elevator: 'Asansör', locks: 'Kilit', pressure_shape: 'Basınç/şekil', measuring: 'Ölçüm' };
+    const tstate = { pending: ['Sırada', 'sp-muted'], producing: ['Üretiliyor', 'sp-wait'], ready_for_review: ['Panele geldi', 'sp-ok'],
+      rejected_auto: ['Elendi', 'sp-bad'], failed: ['Hata', 'sp-bad'] };
+    const k = n => (n >= 1000000 ? (n / 1000000).toFixed(1) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'B' : String(n || 0));
+    if ((pool.topics || []).length) {
+      html += `<div class="sp-sub"><h4>Viral konu havuzu <span class="sp-muted">· ${pool.videos_measured} video ölçüldü</span></h4>${pool.topics.map(t => {
+        const [lbl, cls] = tstate[t.state] || [t.state, 'sp-muted'];
+        const b = t.best || {};
+        const ev = b.views_per_day ? `<br><small class="sp-muted">Kanıt: benzer Short günde ${k(b.views_per_day)} izlenme${b.multiple ? `, kanalının ${Math.round(b.multiple)} katı` : ''}</small>` : '';
+        return `<div class="sp-row"><span><b>${t.score}</b> · ${e(t.topic)} <span class="sp-muted">(${e(fam[t.family] || t.family)})</span>${ev}</span><b class="${cls}">${e(lbl)}</b></div>`;
+      }).join('')}</div>`;
+    } else if (pool.research_at === '') {
+      html += `<div class="sp-sub"><h4>Viral konu havuzu</h4><p class="sp-muted">İlk araştırma bekleniyor.</p></div>`;
+    }
+    if ((pool.wishlist || []).length) {
+      html += `<div class="sp-sub"><h4>Viral ama henüz çizemediğimiz konular</h4>${pool.wishlist.map(w =>
+        `<div class="sp-row"><span>${e(w.family)} <span class="sp-muted">· ör. ${e(w.example)}</span></span><b class="sp-wait">talep ${w.demand}</b></div>`).join('')}</div>`;
+    }
     const spent = (d.worker && d.worker.spent) || {};
     html += `<p class="sp-muted" style="margin-top:10px;font-size:.8rem">Bu ay Claude harcaması: $${Number(spent.month || 0).toFixed(3)}</p>`;
     box.innerHTML = html;
