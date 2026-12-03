@@ -110,7 +110,12 @@ class TopicPoolTests(unittest.TestCase):
         pool = self.build()
         lock = next(t for t in pool["topics"] if t["family"] == "locks")
         self.assertLessEqual(lock["novelty"], 40)
-        self.assertEqual(sum(1 for t in pool["topics"] if t["family"] == "elevator"), 1)
+        self.assertEqual(sum(1 for t in pool["topics"] if t["family"] == "elevator"), 1)  # near-duplicate merged
+        for i in range(4):
+            self.ideas["topics"].append({"topic": f"Elevator angle number {i} about ropes {i}x", "family": "elevator",
+                                         "fit": 0.9, "evidence": ["e1"]})
+        pool = self.build(force=True)
+        self.assertLessEqual(sum(1 for t in pool["topics"] if t["family"] == "elevator"), 2)
 
 
 if __name__ == "__main__":

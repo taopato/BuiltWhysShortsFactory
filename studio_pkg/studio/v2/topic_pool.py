@@ -25,6 +25,8 @@ FAMILIES = {
     "measuring": "tape measure with sliding end hook",
 }
 MIN_SCORE = 55
+PER_FAMILY = 2      # our families are narrow: more than 2 ideas per family are the same video reworded
+MADE_FAMILY_PENALTY = 35
 MIN_FIT = 0.6
 
 POOL_PROMPT = """You turn trending YouTube Shorts titles into topic ideas for BuiltWhys (English Shorts explaining why
@@ -103,7 +105,9 @@ def score_topics(ideas, research, made, rejected):
         rej = max([_contained(it["topic"], _words(r.get("title", "") + " " + r.get("note", "") + " " + r.get("topic", "")))
                    for r in rejected] or [0])
         rej_family = any(r.get("family") == fam and r.get("whole_family") for r in rejected)
-        novelty = max(0.0, 100.0 - 70 * (made_same >= 0.5) - 60 * (rej >= 0.5) - 60 * rej_family)
+        family_made = any(m["family"] == fam for m in made)
+        novelty = max(0.0, 100.0 - 70 * (made_same >= 0.5) - MADE_FAMILY_PENALTY * family_made
+                      - 60 * (rej >= 0.5) - 60 * rej_family)
         fit = max(0.0, min(1.0, float(it.get("fit") or 0)))
         evidence = [{"id": v["id"], "title": v["title"][:90], "views": v["views"], "views_per_day": v["views_per_day"],
                      "multiple": v["multiple"], "url": v["url"]} for v in sorted(ev, key=lambda v: -v["signal"])[:3]]
@@ -118,9 +122,10 @@ def score_topics(ideas, research, made, rejected):
             w["topics"].append({"topic": row["topic"], "score": round(0.75 * demand + 0.25 * novelty), "evidence": evidence[:1]})
             w["demand"] = max(w["demand"], round(demand))
     topics.sort(key=lambda r: -r["score"])
-    kept = []  # one idea per angle: drop a topic that is mostly the same words as a better one in the same family
+    kept = []  # one idea per angle, at most PER_FAMILY ideas per family
     for t in topics:
-        if not any(k["family"] == t["family"] and _contained(t["topic"], _words(k["topic"])) >= 0.6 for k in kept):
+        same = [k for k in kept if k["family"] == t["family"]]
+        if len(same) < PER_FAMILY and not any(_contained(t["topic"], _words(k["topic"])) >= 0.6 for k in same):
             kept.append(t)
     topics = kept
     wishlist = sorted(wish.values(), key=lambda w: (-w["demand"], -len(w["topics"])))
