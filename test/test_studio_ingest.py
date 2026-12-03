@@ -212,6 +212,15 @@ class IngestTests(unittest.TestCase):
         self.assertFalse((self.root / "studio" / "revisions" / f"{rev['id']}.json").exists())
         self.assertIn("Konu sıkıcı", (self.root / "studio" / "topic_feedback.jsonl").read_text(encoding="utf-8"))
 
+    def test_owner_metadata_edit_does_not_block_auto_approval(self):
+        studio_job(self.jobs, "e1")
+        self.run_ingest()
+        job_id = self._ingested_id("e1")
+        self.store.update_job(job_id, {"title": "The elevator brake nobody sees"})
+        self.assertEqual(self.store.queue.get_job(job_id)["policy_status"], "not_checked")
+        self.run_ingest(datetime.now(timezone.utc) + timedelta(hours=13))
+        self.assertEqual(self.store.queue.get_job(job_id)["status"], "approved")
+
 
 if __name__ == "__main__":
     unittest.main()

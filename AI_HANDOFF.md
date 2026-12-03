@@ -56,6 +56,14 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 
 ## Kayıtlar (en yeni en üstte)
 
+### 2026-12-03 gece — Claude (Claude Code)
+- Panel revizyonları studio'ya bağlandı. Panelde "Revizyona gönder" + not -> `studio_ingest.handle_revisions` -> `<studio>/revisions/<id>.json`
+  -> `studio-worker` (`v2/revise.py`, tek Sonnet çağrısı ~0,02 $ + Haiku doğruluk kontrolü) -> yeni sürüm aynı satıra bağlanır.
+  "topic" = API'siz ret + `topic_feedback.jsonl`; çizim kütüphanesinin çizemediği istekler `needs_developer` olur,
+  `developer_requests.jsonl`'e yazılır ve orijinal video incelemeye geri döner. studio-worker'a `.env.studio` verildi (yalnız revizyon için).
+- Panelde başlık/senaryo düzenlemesi kontrolleri sıfırlıyordu, otomatik onay da bu yüzden atlıyordu. Artık önce yeniden kontrol ediliyor.
+- Testler: aktarıcı 13/13, studio 8/8.
+
 ### 2026-12-03 akşam — Claude (Claude Code)
 - Kullanıcı isteğiyle panel yayın kilidi açıldı: `publishing_enabled=true` (önceden onaylı eski video yoktu; ilk yayınlar yeni studio videoları).
   Meta ve Google token'ları doğrulandı (200). Platformlar youtube,instagram,facebook. YouTube denetim bitene kadar private yüklenir.

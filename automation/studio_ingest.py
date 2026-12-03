@@ -325,6 +325,10 @@ def auto_approve(store: ControlCenterStore, now: datetime) -> list[str]:
     for r in pending:
         if r.get("approval_source") == "withdrawn":
             continue
+        if "not_checked" in (r["policy_status"], r["quality_status"]):  # owner edited title/script in the panel
+            store.refresh_policy(r["id"])
+            store.refresh_quality(r["id"])
+            r = dict(store.queue.get_job(r["id"]))
         if r["policy_status"] != "pass" or r["quality_status"] != "pass":
             continue
         if int(r["candidate_score"] or 0) < floor:
