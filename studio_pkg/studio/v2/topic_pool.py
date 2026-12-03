@@ -49,8 +49,19 @@ def _read(p, default=None):
         return default
 
 
+STOP = {"why", "how", "the", "are", "does", "what", "with", "this", "that", "have", "they", "their", "from", "your",
+        "even", "when", "its", "and", "for", "can", "not", "doe", "really", "instead", "inside"}
+
+
+def _stem(w):
+    for suf in ("ing", "ed", "es", "s"):
+        if w.endswith(suf) and len(w) - len(suf) >= 3:
+            return w[: -len(suf)]
+    return w
+
+
 def _words(s):
-    return {w for w in re.findall(r"[a-z]{3,}", s.lower()) if w not in {"why", "how", "the", "are", "does", "what", "with", "this", "that", "have", "they", "their", "from", "your"}}
+    return {_stem(w) for w in re.findall(r"[a-z]{3,}", s.lower())} - STOP
 
 
 def _similar(a, b):
@@ -104,10 +115,13 @@ def score_topics(ideas, research, made, rejected):
         made_same = max([_contained(it["topic"], m["words"]) for m in made if m["family"] in (fam, "")] or [0])
         rej = max([_contained(it["topic"], _words(r.get("title", "") + " " + r.get("note", "") + " " + r.get("topic", "")))
                    for r in rejected] or [0])
-        rej_family = any(r.get("family") == fam and r.get("whole_family") for r in rejected)
+        if any(r.get("family") == fam and r.get("whole_family") for r in rejected):
+            continue  # the owner paused this whole family
+        if made_same >= 0.5:
+            continue  # we already made this video (reworded)
         family_made = any(m["family"] == fam for m in made)
-        novelty = max(0.0, 100.0 - 70 * (made_same >= 0.5) - MADE_FAMILY_PENALTY * family_made
-                      - 60 * (rej >= 0.5) - 60 * rej_family)
+        novelty = max(0.0, 100.0 - MADE_FAMILY_PENALTY * family_made
+                      - 60 * (rej >= 0.5))
         fit = max(0.0, min(1.0, float(it.get("fit") or 0)))
         evidence = [{"id": v["id"], "title": v["title"][:90], "views": v["views"], "views_per_day": v["views_per_day"],
                      "multiple": v["multiple"], "url": v["url"]} for v in sorted(ev, key=lambda v: -v["signal"])[:3]]
@@ -118,6 +132,9 @@ def score_topics(ideas, research, made, rejected):
             topics.append(row)
         else:
             need = (it.get("needed_family") or "new family").strip().lower()
+            if any(_contained(it["topic"], _words(r.get("title", "") + " " + r.get("topic", ""))) >= 0.5
+                   for r in rejected if r.get("whole_family")):
+                continue  # e.g. the model filed a paused tape-measure idea under "new family"
             w = wish.setdefault(need, {"family": need, "topics": [], "demand": 0})
             w["topics"].append({"topic": row["topic"], "score": round(0.75 * demand + 0.25 * novelty), "evidence": evidence[:1]})
             w["demand"] = max(w["demand"], round(demand))

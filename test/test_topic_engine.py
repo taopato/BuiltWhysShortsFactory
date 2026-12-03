@@ -75,16 +75,20 @@ class TopicPoolTests(unittest.TestCase):
         self.assertEqual(pool["wishlist"][0]["family"], "seatbelt retractor")
         self.assertGreater(pool["topics"][0]["score"], pool["topics"][1]["score"])
 
-    def test_owner_rejection_and_already_made_lower_novelty(self):
+    def test_already_made_is_dropped_and_rejected_topic_loses_novelty(self):
         (self.studio / "topic_feedback.jsonl").write_text(
-            json.dumps({"title": "Your key is just five tiny heights", "note": "key lock pins boring"}) + "\n", encoding="utf-8")
+            json.dumps({"title": "Your key is just five tiny heights", "note": "key lift lock pins boring"}) + "\n",
+            encoding="utf-8")
         job = self.studio / "jobs" / "j1"
         job.mkdir(parents=True)
-        (job / "storyboard.json").write_text(json.dumps({"metadata": {"title": "Why don't elevators fall when cables snap"}}),
-                                             encoding="utf-8")
+        (job / "storyboard.json").write_text(json.dumps({"family": "elevator", "metadata": {
+            "title": "What if the elevator cable snapped?"}, "chapters": [{"title": "CABLES SNAP?", "lines": [
+                "What if every elevator cable snapped?", "The car drops, then it stops. Elevators don't fall."]}]}),
+            encoding="utf-8")
         pool = self.build()
         by = {t["topic"]: t for t in pool["topics"]}
-        self.assertLess(by["Why don't elevators fall when cables snap?"]["novelty"], 100)
+        self.assertNotIn("Why don't elevators fall when cables snap?", by)  # reworded copy of a made video
+        self.assertLess(by["How does a key lift lock pins?"]["novelty"], 100)
 
     def test_choose_mark_and_state_survives_rebuild(self):
         self.build()
@@ -108,8 +112,7 @@ class TopicPoolTests(unittest.TestCase):
         self.ideas["topics"].append({"topic": "Why don't elevators fall when the cables snap at all?", "family": "elevator",
                                      "fit": 0.9, "evidence": ["e1"]})
         pool = self.build()
-        lock = next(t for t in pool["topics"] if t["family"] == "locks")
-        self.assertLessEqual(lock["novelty"], 40)
+        self.assertFalse(any(t["family"] == "locks" for t in pool["topics"]))  # paused family is out
         self.assertEqual(sum(1 for t in pool["topics"] if t["family"] == "elevator"), 1)  # near-duplicate merged
         for i in range(4):
             self.ideas["topics"].append({"topic": f"Elevator angle number {i} about ropes {i}x", "family": "elevator",
