@@ -108,7 +108,10 @@ def main():
                                                                      "evidence": t.get("evidence", [])[:2]}))
                     subprocess.run([sys.executable, os.path.join(V2, "pipeline_v2.py"), "--topic", hint,
                                     "--allow-paid-api", "--job", jid], env=env)
-                    st = json.load(open(os.path.join(JOBS, jid, "status.json"))).get("state", "failed")
+                    status = json.load(open(os.path.join(JOBS, jid, "status.json")))
+                    st = status.get("state", "failed")
+                    if st == "waiting_budget" and "video cap" in str(status.get("reason", "")):
+                        st = "failed"  # this topic alone is too expensive: move on instead of blocking the queue
                     topic_pool.mark(t["topic"], "pending" if st == "waiting_budget" else st, jid)
                     if st != "waiting_budget":
                         continue
