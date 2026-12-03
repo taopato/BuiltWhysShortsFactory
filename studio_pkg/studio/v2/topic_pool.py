@@ -30,6 +30,9 @@ FAMILIES = {  # exactly what the beat library draws; anything else is "none" (wi
     "gears": "ONLY: spur gears meshing (small turns big: speed traded for force, tooth-count ratios, turn counters), "
              "a row of gears alternating direction, a two-speed gearbox with a sliding collar (1st/2nd, shifting). "
              "NOT drawn: bicycles, chains, clutches' friction plates, differentials, planetary gears, whole cars",
+    "stapler": "ONLY: a desk stapler cut away (head lowers, blade drives a staple through paper, feed spring reloads) "
+               "and a close-up of the anvil folding staple legs inward or outward (pinning). NOT drawn: staple guns, "
+               "nail guns, paper clips, binders",
     "plumbing": "ONLY: sink drain with a cut-away U-bend trap, water flowing through it, the water left in the bend "
                 "sealing sewer gas out. NOT drawn: toilets' tanks/flush valves, pumps, pipes in walls, water heaters",
 }

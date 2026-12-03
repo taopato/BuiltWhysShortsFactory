@@ -37,6 +37,10 @@ CATALOG = """BEATS (family: pressure_shape + generic). One beat per chapter. Par
     out at event_line) | "train" (three gears, alternating directions) | "first" | "second" (two-speed gearbox, a
     sliding collar locks one pair to the wheel shaft) | "shift" (collar slides from 1st to 2nd at event_line),
     event_line: int}
+- stapler: STAPLER family. {mode: "hook" (HOOK ONLY: the stapler slams, staple punched at 0.5 s) | "press" (side
+    cut-away: head lowers, blade drives the front staple through paper, at event_line) | "feed" (release: the spring
+    slides the next staple forward) | "fold_in" (front close-up: anvil grooves fold the legs inward, locked) |
+    "fold_out" (anvil turned: legs fold outward, "pinning", easy to pull), event_line: int}
 - stat: one big number or short value with a label. {value: str<=8, label: str<=26}  (counts up if numeric)
 - year: a year on a timeline. {year: "1954", label: str<=26}
 """
@@ -61,6 +65,7 @@ SCHEMA = {
     "elev_brake": {"event_line": int},
     "engine": {"mode": ("hook", "cycle", "intake", "compression", "power", "exhaust", "crank"), "event_line": int},
     "gears": {"mode": ("hook", "ratio", "train", "first", "second", "shift"), "event_line": int},
+    "stapler": {"mode": ("hook", "press", "feed", "fold_in", "fold_out"), "event_line": int},
     "stat": {"value": 8, "label": 26},
     "year": {"year": 6, "label": 26},
 }
@@ -75,11 +80,11 @@ def validate(sb):
     locks = {"lock_intro", "lock_pins", "lock_turn"}
     elevator = {"elev_shaft", "elev_governor", "elev_brake"}
     allowed = {"pressure_shape": pressure, "locks": locks, "measuring": {"tape_hook"},
-               "elevator": elevator, "plumbing": {"drain_trap"}, "engine": {"engine"}, "gears": {"gears"}}.get(family, set())
+               "elevator": elevator, "plumbing": {"drain_trap"}, "engine": {"engine"}, "gears": {"gears"}, "stapler": {"stapler"}}.get(family, set())
     if not allowed:
         p.append("unsupported visual family")
     openings = {"locks": {"lock_intro"}, "pressure_shape": pressure, "measuring": {"tape_hook"},
-                "elevator": {"elev_shaft"}, "plumbing": {"drain_trap"}, "engine": {"engine"}, "gears": {"gears"}}
+                "elevator": {"elev_shaft"}, "plumbing": {"drain_trap"}, "engine": {"engine"}, "gears": {"gears"}, "stapler": {"stapler"}}
     if ch and ch[0].get("beat", {}).get("type") not in openings.get(family, set()):
         p.append("first chapter must show the topic's mechanism, not a generic card")
     if family == "measuring":
@@ -89,6 +94,8 @@ def validate(sb):
     if family == "plumbing":
         if [c.get("beat", {}).get("mode") for c in ch] != ["hook", "flow", "hold", "seal"]:
             p.append("drain episode must show the sink, flow, retained water, and seal in order")
+    if family == "stapler" and ch and ch[0].get("beat", {}).get("mode") != "hook":
+        p.append("stapler episode must open with the hook beat")
     if family == "gears" and ch and ch[0].get("beat", {}).get("mode") != "hook":
         p.append("gears episode must open with the hook beat")
     if family == "engine" and ch and ch[0].get("beat", {}).get("mode") != "hook":

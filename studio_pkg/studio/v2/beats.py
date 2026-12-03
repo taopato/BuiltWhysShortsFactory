@@ -1,4 +1,4 @@
-"""Storyboard engine: storyboard JSON + timeline JSON -> a scene module (frame/post/audio), no model-written code.
+﻿"""Storyboard engine: storyboard JSON + timeline JSON -> a scene module (frame/post/audio), no model-written code.
 
 Every chapter has exactly ONE beat (a parametric animation from this file). Visual rules are enforced here, so
 every video gets them for free:
@@ -18,6 +18,7 @@ import families.measuring as ME  # noqa
 import families.elevator as EL  # noqa
 import families.engine as EN  # noqa
 import families.gears as GR  # noqa
+import families.stapler as ST  # noqa
 
 LBL = 34  # minimum label size
 
@@ -422,10 +423,53 @@ def b_gears(dr, lt, b, c):
     return res
 
 
+# ------------------------------------------------------------------ family: stapler
+
+def _press_cycle(u):
+    """One press: head down, blade drives, hold, release, feed. Returns open_k, drive, feed, crush."""
+    if u < 0.5:
+        return 1 - ease(u / 0.5), 0.0, 0.0, 0.0
+    if u < 0.8:
+        return 0.0, ease((u - 0.5) / 0.3), 0.0, 0.0
+    if u < 1.2:
+        return 0.0, 1.0, 0.0, seg(u, 0.8, 1.2)
+    if u < 1.6:
+        k = ease((u - 1.2) / 0.4)
+        return k, 1 - k, 0.0, 0.0
+    if u < 2.0:
+        return 1.0, 0.0, ease((u - 1.6) / 0.4), 0.0
+    return 1.0, 0.0, 1.0, 0.0
+
+
+def b_stapler(dr, lt, b, c):
+    mode = b.get("mode", "press")
+    e = c.ev(b)
+    res = {"cam": (1.0 + 0.05 * seg(lt, 0, c.dur), 540, 1000)}
+    if mode in ("fold_in", "fold_out"):
+        k = ease(seg(((lt - e) % 4.5) if lt >= e else 0, 0, 2.6))
+        ST.front(dr, k, outward=mode == "fold_out", t=lt)
+        res["clicks"] = [e + 1.4]
+        return res
+    if mode == "hook":
+        u = (lt % 2.4) * (2.0 / 2.4) + 0.2 if lt >= 0 else 0  # first strike lands at ~0.5 s
+        res["impacts"] = [0.5]
+    elif mode == "feed":
+        u = 1.2 + ((lt - e) % 1.6) if lt >= e else 0.0
+    else:
+        u = ((lt - e) % 3.0) if lt >= e else 0.0
+        res["thunks"] = [e + 0.8]
+    res["cam"] = (1.2 + 0.04 * seg(lt, 0, c.dur), 585, 1130)  # side view: fill the frame with the stapler
+    open_k, drive, feed, crush = _press_cycle(u)
+    if lt < e and mode != "hook":
+        open_k = 1.0 - 0.06 * math.sin(lt * 3)  # idle: the hand rests on the arm
+    ST.side(dr, open_k, drive, feed, lt, crush=crush)
+    return res
+
+
 BEATS = {"lock_intro": b_lock_intro, "lock_pins": b_lock_pins, "lock_turn": b_lock_turn,
          "drain_trap": b_drain_trap,
          "tape_hook": b_tape_hook,
-         "engine": b_engine, "gears": b_gears,
+         "engine": b_engine, "gears": b_gears, "stapler": b_stapler,
          "elev_shaft": b_elev_shaft, "elev_governor": b_elev_governor, "elev_brake": b_elev_brake,
          "airplane": b_airplane, "window": b_window, "panel": b_panel, "compare": b_compare, "vessel": b_vessel,
          "crack_stop": b_crack_stop, "stat": b_stat, "year": b_year}
