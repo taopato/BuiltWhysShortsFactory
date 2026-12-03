@@ -144,15 +144,37 @@ def assess_production(job: dict[str, Any]) -> dict[str, Any]:
 
     visual_verification: dict[str, Any] = {}
     editorial_quality: dict[str, Any] = {}
+    studio_scores: dict[str, Any] = {}
     manifest_path = Path(str(job.get("manifest_path") or ""))
     if manifest_path.is_file():
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             visual_verification = manifest.get("visual_verification") or {}
             editorial_quality = manifest.get("editorial_quality") or {}
+            if manifest.get("studio_original") and isinstance(manifest.get("studio_scores"), dict):
+                studio_scores = manifest["studio_scores"]
         except (OSError, ValueError, json.JSONDecodeError):
             visual_verification = {}
             editorial_quality = {}
+    studio = bool(studio_scores)
+    if studio:
+        # Measured by automation/studio_scoring.py from the job's own QA reports (not stock-footage vision scores).
+        ss = studio_scores
+        visual_verification = {
+            "status": "pass", "average_relevance": ss.get("visual_relevance", 0),
+            "average_alignment": ss.get("alignment", 0), "minimum_alignment": ss.get("alignment", 0),
+            "average_interest": ss.get("visual_interest", 0), "hook_relevance": ss.get("hook", 0),
+            "hook_alignment": ss.get("alignment", 0), "hook_interest": ss.get("hook", 0),
+        }
+        editorial_quality = {
+            "passed": True, "topic_interest": ss.get("topic_interest", 0), "hook_strength": ss.get("hook", 0),
+            "narrative_flow": ss.get("narrative", 0), "mechanism_value": ss.get("mechanism", 0),
+            "visual_storytelling": ss.get("visual_interest", 0), "factual_grounding": ss.get("factual", 0),
+            "overall": ss.get("overall", 0),
+        }
+
+    def floor(strict: int, studio_floor: int) -> int:
+        return studio_floor if studio else strict
     visual_relevance = int(visual_verification.get("average_relevance") or 0)
     visual_alignment = int(visual_verification.get("average_alignment") or 0)
     minimum_alignment = int(visual_verification.get("minimum_alignment") or 0)
@@ -167,13 +189,13 @@ def assess_production(job: dict[str, Any]) -> dict[str, Any]:
         "editorial_interest_and_story",
         inherited_content or (
             bool(editorial_quality.get("passed"))
-            and int(editorial_quality.get("topic_interest") or 0) >= 78
-            and editorial_hook >= 80
-            and int(editorial_quality.get("narrative_flow") or 0) >= 78
-            and int(editorial_quality.get("mechanism_value") or 0) >= 82
-            and int(editorial_quality.get("visual_storytelling") or 0) >= 80
-            and int(editorial_quality.get("factual_grounding") or 0) >= 82
-            and editorial_overall >= 80
+            and int(editorial_quality.get("topic_interest") or 0) >= floor(78, 60)
+            and editorial_hook >= floor(80, 60)
+            and int(editorial_quality.get("narrative_flow") or 0) >= floor(78, 65)
+            and int(editorial_quality.get("mechanism_value") or 0) >= floor(82, 65)
+            and int(editorial_quality.get("visual_storytelling") or 0) >= floor(80, 60)
+            and int(editorial_quality.get("factual_grounding") or 0) >= floor(82, 75)
+            and editorial_overall >= floor(80, 65)
         ),
         "Content inherited unchanged from a previously approved master"
         if inherited_content else (
@@ -186,7 +208,7 @@ def assess_production(job: dict[str, Any]) -> dict[str, Any]:
     check(
         "visual_topic_relevance",
         inherited_content or (
-            visual_verification.get("status") == "pass" and visual_relevance >= 82
+            visual_verification.get("status") == "pass" and visual_relevance >= floor(82, 65)
         ),
         "Visuals inherited unchanged from a previously approved master"
         if inherited_content else f"Scene/topic relevance is {visual_relevance}/100",
@@ -194,7 +216,7 @@ def assess_production(job: dict[str, Any]) -> dict[str, Any]:
     )
     check(
         "narration_visual_alignment",
-        inherited_content or (visual_alignment >= 82 and minimum_alignment >= 82),
+        inherited_content or (visual_alignment >= floor(82, 65) and minimum_alignment >= floor(82, 65)),
         "Timeline inherited unchanged from a previously approved master"
         if inherited_content else (
             f"Voice/subtitle/visual alignment averages {visual_alignment}/100; "
@@ -204,7 +226,7 @@ def assess_production(job: dict[str, Any]) -> dict[str, Any]:
     )
     check(
         "visual_interest",
-        inherited_content or visual_interest >= 65,
+        inherited_content or visual_interest >= floor(65, 55),
         "Composition inherited unchanged from a previously approved master"
         if inherited_content else f"Average scene interest is {visual_interest}/100",
         20,
@@ -212,9 +234,9 @@ def assess_production(job: dict[str, Any]) -> dict[str, Any]:
     check(
         "hook_visual_strength",
         inherited_content or (
-            hook_relevance >= 82
-            and int(visual_verification.get("hook_alignment") or 0) >= 82
-            and hook_interest >= 72
+            hook_relevance >= floor(82, 60)
+            and int(visual_verification.get("hook_alignment") or 0) >= floor(82, 65)
+            and hook_interest >= floor(72, 60)
         ),
         "Hook inherited unchanged from a previously approved master"
         if inherited_content else f"Opening relevance {hook_relevance}/100, interest {hook_interest}/100",

@@ -35,12 +35,15 @@ class StudioV2Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             catalog = load("local_catalog")
-            job, _ = catalog.choose(root)
-            (root / job).mkdir()
-            next_job, _ = catalog.choose(root)
-            self.assertNotEqual(job, next_job)
-            (root / next_job).mkdir()
-            self.assertIsNone(catalog.choose(root))
+            seen = []
+            while True:
+                picked = catalog.choose(root)
+                if picked is None:
+                    break
+                self.assertNotIn(picked[0], seen)
+                seen.append(picked[0])
+                (root / picked[0]).mkdir()
+            self.assertEqual(len(seen), len(catalog.LOCAL_TOPICS))
 
     def test_tape_storyboard_requires_both_measurement_modes(self):
         validate = load("catalog").validate

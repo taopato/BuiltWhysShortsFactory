@@ -172,7 +172,7 @@ class Story:
             if title:
                 fs = 92
                 f = font(fs, "Black")
-                while d.textlength(title, font=f) > 960 and fs > 50:
+                while d.textlength(title, font=f) > 900 and fs > 50:
                     fs -= 4
                     f = font(fs, "Black")
                 words = title.split(" ")

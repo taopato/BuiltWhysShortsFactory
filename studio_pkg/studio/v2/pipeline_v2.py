@@ -115,6 +115,27 @@ def run(cmd, **kw):
     subprocess.run(cmd, check=True, **kw)
 
 
+def write_layout_report(job, sb):
+    """Measure the opening title against the 90 px side safe area (same fitting rule as bp.Story.overlay)."""
+    from PIL import Image, ImageDraw
+    from common import font
+    d = ImageDraw.Draw(Image.new("RGB", (10, 10)))
+    worst = None
+    for ch in sb["chapters"]:
+        fs = 92
+        while d.textlength(ch["title"], font=font(fs, "Black")) > 900 and fs > 50:
+            fs -= 4
+        tw = d.textlength(ch["title"], font=font(fs, "Black"))
+        row = {"left": round(540 - tw / 2), "right": round(540 + tw / 2), "font_size": fs, "text": ch["title"]}
+        worst = worst if worst and worst["left"] <= row["left"] else row
+        if ch is sb["chapters"][0]:
+            first = row
+    ok = worst["left"] >= 90
+    Path(job, "final.brand-layout.json").write_text(json.dumps({
+        "passed": ok, "left": first["left"], "right": first["right"], "safe_margin": 90, "line_count": 1,
+        "font_size": first["font_size"], "narrowest_margin_left": worst["left"]}, indent=2), encoding="utf-8")
+
+
 def produce(job, sb):
     ld = os.path.join(job, "lines")
     if not os.path.exists(os.path.join(ld, "durations.json")):
@@ -185,6 +206,7 @@ def main():
         final = produce(job, sb)
         if not final:
             return
+        write_layout_report(job, sb)
         qa_path = Path(job, "auto_qa.json")
         qa_path.unlink(missing_ok=True)
         qa = subprocess.run([PY, os.path.join(V2, "auto_qa.py"), job],

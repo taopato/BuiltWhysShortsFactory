@@ -1,11 +1,137 @@
-{"topic_label": "AIRPLANE WINDOWS", "family": "pressure_shape",
+{
+ "topic_label": "AIRPLANE WINDOWS",
+ "family": "pressure_shape",
  "chapters": [
-  {"chip": "", "title": "NEVER SQUARE?", "accent": ["SQUARE"], "lines": ["Why are airplane windows never square?", "Because square corners once tore jets apart."], "beat": {"type": "window", "shape": "square", "crack": true}},
-  {"chip": "PART 1 · PRESSURE", "title": "A FLYING BALLOON", "accent": ["BALLOON"], "lines": ["At cruising height, the cabin is pumped up like a balloon.", "About five tonnes push on every square meter of skin.", "Every flight inflates it. Every landing lets it go."], "beat": {"type": "airplane", "inflate": true, "cycles_counter": true, "stat": {"value": "≈ 5.5 TONNES", "label": "1 m² OF SKIN"}, "stat_line": 1}},
-  {"chip": "PART 2 · CORNERS", "title": "FORCE PILES UP", "accent": ["PILES"], "lines": ["Cut a hole, and the force has to flow around it.", "At a sharp corner, it squeezes into one tiny spot."], "beat": {"type": "panel", "shape": "square", "cut_line": 0, "hot_label": "HOT SPOT"}},
-  {"chip": "PLOT TWIST", "title": "THE COMET, 1954", "accent": ["COMET,"], "lines": ["In 1954, two Comets, the first jet airliners, broke apart in flight.", "Tests found fatigue cracks growing from the corners of near-square openings."], "beat": {"type": "panel", "shape": "square", "cut_line": 0, "crack": true, "event_line": 0, "cycles": 3060, "counter_label": "PRESSURE CYCLES (TEST)", "tear": true}},
-  {"chip": "PART 3 · CURVES", "title": "SPREAD THE LOAD", "accent": ["SPREAD"], "lines": ["A curve lets the force flow around smoothly, with no single hot spot.", "That's why airliner windows have rounded corners."], "beat": {"type": "compare", "left": {"shape": "square", "label": "SHARP", "note": "PEAK AT ONE POINT", "good": false}, "right": {"shape": "round", "label": "ROUNDED", "note": "SPREAD ALONG CURVE", "good": true}}}
+  {
+   "chip": "",
+   "title": "NEVER SQUARE?",
+   "accent": [
+    "SQUARE"
+   ],
+   "lines": [
+    "Why are airplane windows never square?",
+    "Because square corners once tore jets apart."
+   ],
+   "beat": {
+    "type": "window",
+    "shape": "square",
+    "crack": true
+   }
+  },
+  {
+   "chip": "PART 1 · PRESSURE",
+   "title": "A FLYING BALLOON",
+   "accent": [
+    "BALLOON"
+   ],
+   "lines": [
+    "At cruising height, the cabin is pumped up like a balloon.",
+    "About five tonnes push on every square meter of skin.",
+    "Every flight inflates it. Every landing lets it go."
+   ],
+   "beat": {
+    "type": "airplane",
+    "inflate": true,
+    "cycles_counter": true,
+    "stat": {
+     "value": "≈ 5.5 TONNES",
+     "label": "1 m² OF SKIN"
+    },
+    "stat_line": 1
+   }
+  },
+  {
+   "chip": "PART 2 · CORNERS",
+   "title": "FORCE PILES UP",
+   "accent": [
+    "PILES"
+   ],
+   "lines": [
+    "Cut a hole, and the force has to flow around it.",
+    "At a sharp corner, it squeezes into one tiny spot."
+   ],
+   "beat": {
+    "type": "panel",
+    "shape": "square",
+    "cut_line": 0,
+    "hot_label": "HOT SPOT"
+   }
+  },
+  {
+   "chip": "PLOT TWIST",
+   "title": "THE COMET, 1954",
+   "accent": [
+    "COMET,"
+   ],
+   "lines": [
+    "In 1954, two Comets, the first jet airliners, broke apart in flight.",
+    "Tests found fatigue cracks growing from the corners of near-square openings."
+   ],
+   "beat": {
+    "type": "panel",
+    "shape": "square",
+    "cut_line": 0,
+    "crack": true,
+    "event_line": 0,
+    "cycles": 3060,
+    "counter_label": "PRESSURE CYCLES (TEST)",
+    "tear": true
+   }
+  },
+  {
+   "chip": "PART 3 · CURVES",
+   "title": "SPREAD THE LOAD",
+   "accent": [
+    "SPREAD"
+   ],
+   "lines": [
+    "A curve lets the force flow around smoothly, with no single hot spot.",
+    "That's why airliner windows have rounded corners."
+   ],
+   "beat": {
+    "type": "compare",
+    "left": {
+     "shape": "square",
+     "label": "SHARP",
+     "note": "PEAK AT ONE POINT",
+     "good": false
+    },
+    "right": {
+     "shape": "round",
+     "label": "ROUNDED",
+     "note": "SPREAD ALONG CURVE",
+     "good": true
+    }
+   }
+  }
  ],
- "closer": {"title": "SQUARE CRACKS.\nROUND HOLDS.", "accent": ["ROUND"], "line": "Square corners crack. Round ones hold.", "beat": {"type": "window", "shape": "round", "flow": true}},
- "claims": [{"text": "Comet test fuselage failed at the corner of a squarish window after about 3,060 pressure cycles", "source": "https://www.faa.gov/lessonslearned/transport_airplane/accidents/G-ALYV"}],
- "metadata": {"title": "The crash that made airplane windows round", "description": "x", "tags": ["airplane"]}}
+ "closer": {
+  "title": "SQUARE CRACKS.\nROUND HOLDS.",
+  "accent": [
+   "ROUND"
+  ],
+  "line": "Square corners crack. Round ones hold.",
+  "beat": {
+   "type": "window",
+   "shape": "round",
+   "flow": true
+  }
+ },
+ "claims": [
+  {
+   "text": "Comet test fuselage failed at the corner of a squarish window after about 3,060 pressure cycles",
+   "source": "https://www.faa.gov/lessonslearned/transport_airplane/accidents/G-ALYV"
+  },
+  {
+   "text": "early Comet airliners suffered metal fatigue cracks starting at square window corners",
+   "source": "https://en.wikipedia.org/wiki/De_Havilland_Comet"
+  }
+ ],
+ "metadata": {
+  "title": "The crash that made airplane windows round",
+  "description": "x",
+  "tags": [
+   "airplane"
+  ]
+ }
+}

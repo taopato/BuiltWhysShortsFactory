@@ -1,8 +1,9 @@
 """Curated templates only: never invent or repeat a topic just to fill a slot."""
 
-# Unreviewed examples are not eligible for automatic selection.
-LOCAL_TOPICS = (("local-door-lock-v2", "door_lock.json"),
-                ("local-tape-hook-v2", "tape_hook.json"))
+# Only storyboards the owner has seen and accepted are eligible for automatic selection.
+LOCAL_TOPICS = (("local-elevator-v3", "elevator_brake.json"),
+                ("local-door-lock-v3", "door_lock.json"),
+                ("local-airplane-windows-v3", "airplane_windows.json"))
 
 
 def choose(jobs):

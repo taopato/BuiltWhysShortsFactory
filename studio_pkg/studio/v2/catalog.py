@@ -124,6 +124,8 @@ def validate(sb):
         p.append(f"total narration {words} words (need 85-150)")
     if not sb.get("claims"):
         p.append("no claims/sources")
+    elif len({c.get("source") for c in sb["claims"] if c.get("source")}) < 2:
+        p.append("need at least 2 distinct fact sources")
     if not sb.get("metadata", {}).get("title"):
         p.append("metadata.title missing")
     return p

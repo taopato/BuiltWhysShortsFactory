@@ -83,6 +83,8 @@ def assess_job(connection, job: dict[str, Any]) -> dict[str, Any]:
     hybrid = bool(manifest.get("hybrid_template"))
     verified_stock_only = bool(manifest.get("verified_stock_only"))
     pexels_ids = _asset_ids(stock)
+    # Studio videos are drawn entirely by the project's own renderer: no stock footage exists to count.
+    studio = bool(manifest.get("studio_original"))
 
     def check(name: str, passed: bool, detail: str, penalty: int = 0, blocking: bool = False) -> None:
         nonlocal score
@@ -98,9 +100,11 @@ def assess_job(connection, job: dict[str, Any]) -> dict[str, Any]:
     minimum_assets = 7 if hybrid else (SCENE_COUNT if verified_stock_only else 8)
     minimum_stock = 3 if hybrid else SCENE_COUNT
     minimum_original = 4 if hybrid else (8 if visual_puzzle else (0 if verified_stock_only else 2))
+    if studio:
+        minimum_assets, minimum_stock, minimum_original = 4, 0, 4
     check("visual_count", len(assets) >= minimum_assets, f"{len(assets)} licensed/original visual assets recorded", 20, True)
-    check("stock_variety", visual_puzzle or len(stock) >= minimum_stock,
-          "Stock footage is intentionally not used" if visual_puzzle else f"{len(stock)} distinct stock scenes recorded", 15, True)
+    check("stock_variety", visual_puzzle or studio or len(stock) >= minimum_stock,
+          "Stock footage is intentionally not used" if (visual_puzzle or studio) else f"{len(stock)} distinct stock scenes recorded", 15, True)
     check("original_visuals", len(original) >= minimum_original,
           f"{len(original)} project-generated explanatory visuals recorded", 12, True)
     check("within_video_asset_dedupe", not pexels_ids or len(pexels_ids) == len(set(pexels_ids)),
@@ -161,7 +165,7 @@ def assess_job(connection, job: dict[str, Any]) -> dict[str, Any]:
     # they remain safely below the hard duplicate thresholds.
     similarity_deduction = round(max_topic * 12 + max_script * 18)
     evidence_deduction = max(0, 3 - len(sources)) * 2
-    visual_mix_deduction = 0 if visual_puzzle or original else (5 if verified_stock_only else 8)
+    visual_mix_deduction = 0 if visual_puzzle or studio or original else (5 if verified_stock_only else 8)
     score -= similarity_deduction + evidence_deduction + visual_mix_deduction
     score = max(0, min(100, score))
     status = "pass" if not blockers and score >= 75 else "blocked"

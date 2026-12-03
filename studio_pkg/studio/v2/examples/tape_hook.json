@@ -1,21 +1,92 @@
 {
-  "topic_label": "TAPE MEASURE",
-  "family": "measuring",
-  "chapters": [
-    {"chip": "", "title": "THAT TIP IS LOOSE?", "accent": ["LOOSE"],
-     "lines": ["Your tape measure has a loose metal tip. That's on purpose.", "The hook can slide a tiny distance along its rivets."],
-     "beat": {"type": "tape_hook", "mode": "hook"}},
-    {"chip": "PART 1 · PULL", "title": "HOOK AN EDGE", "accent": ["HOOK"],
-     "lines": ["Hook it over a board and pull the tape.", "The hook slides out. Its inner face is what touches the edge."],
-     "beat": {"type": "tape_hook", "mode": "pull"}},
-    {"chip": "PART 2 · PUSH", "title": "PUSH IT IN", "accent": ["PUSH"],
-     "lines": ["Now press the tip against a wall.", "The hook slides in. Its outer face touches the wall instead."],
-     "beat": {"type": "tape_hook", "mode": "push"}},
-    {"chip": "THE TRICK", "title": "SAME ZERO", "accent": ["ZERO"],
-     "lines": ["The distance it slides equals the thickness of the hook.", "So whichever face touches, the tape's zero lines up with that surface."],
-     "beat": {"type": "tape_hook", "mode": "zero"}}
+ "topic_label": "TAPE MEASURE",
+ "family": "measuring",
+ "chapters": [
+  {
+   "chip": "",
+   "title": "THAT TIP IS LOOSE?",
+   "accent": [
+    "LOOSE"
+   ],
+   "lines": [
+    "Your tape measure has a loose metal tip. That's on purpose.",
+    "The hook can slide a tiny distance along its rivets."
+   ],
+   "beat": {
+    "type": "tape_hook",
+    "mode": "hook"
+   }
+  },
+  {
+   "chip": "PART 1 · PULL",
+   "title": "HOOK AN EDGE",
+   "accent": [
+    "HOOK"
+   ],
+   "lines": [
+    "Hook it over a board and pull the tape.",
+    "The hook slides out. Its inner face is what touches the edge."
+   ],
+   "beat": {
+    "type": "tape_hook",
+    "mode": "pull"
+   }
+  },
+  {
+   "chip": "PART 2 · PUSH",
+   "title": "PUSH IT IN",
+   "accent": [
+    "PUSH"
+   ],
+   "lines": [
+    "Now press the tip against a wall.",
+    "The hook slides in. Its outer face touches the wall instead."
+   ],
+   "beat": {
+    "type": "tape_hook",
+    "mode": "push"
+   }
+  },
+  {
+   "chip": "THE TRICK",
+   "title": "SAME ZERO",
+   "accent": [
+    "ZERO"
+   ],
+   "lines": [
+    "The distance it slides equals the thickness of the hook.",
+    "So whichever face touches, the tape's zero lines up with that surface."
+   ],
+   "beat": {
+    "type": "tape_hook",
+    "mode": "zero"
+   }
+  }
+ ],
+ "closer": {
+  "title": "A LITTLE PLAY.\nON PURPOSE.",
+  "accent": [
+   "PURPOSE"
   ],
-  "closer": {"title": "A LITTLE PLAY.\nON PURPOSE.", "accent": ["PURPOSE"], "line": "That tiny wiggle keeps the metal tip from throwing off your measurement."},
-  "claims": [{"text": "The hook moves by its thickness to compensate for inside and outside contact.", "source": "https://support.stanleytools.com/hc/en-us/articles/360012682938-Why-does-the-hook-on-the-end-of-the-Stanley-tape-rule-move"}],
-  "metadata": {"title": "Your tape measure isn't broken", "description": "The sliding end hook keeps zero in the right place when you pull or push. Diagram not to scale.", "tags": ["tools", "design", "tape measure"]}
+  "line": "That tiny wiggle keeps the metal tip from throwing off your measurement."
+ },
+ "claims": [
+  {
+   "text": "The hook moves by its thickness to compensate for inside and outside contact.",
+   "source": "https://support.stanleytools.com/hc/en-us/articles/360012682938-Why-does-the-hook-on-the-end-of-the-Stanley-tape-rule-move"
+  },
+  {
+   "text": "a tape measure's sliding end hook compensates for its own thickness",
+   "source": "https://en.wikipedia.org/wiki/Tape_measure"
+  }
+ ],
+ "metadata": {
+  "title": "Your tape measure isn't broken",
+  "description": "The sliding end hook keeps zero in the right place when you pull or push. Diagram not to scale.",
+  "tags": [
+   "tools",
+   "design",
+   "tape measure"
+  ]
+ }
 }
