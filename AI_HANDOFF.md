@@ -62,6 +62,16 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 
 ## Kayıtlar (en yeni en üstte)
 
+### 2026-12-04 gece — Claude (Claude Code)
+- Codex'ten yeni commit/sunucu değişikliği yoktu (codex.exe açık; aynı dosyalara aynı anda dokunmayın).
+- Yeni aileler canlıda: `gears` (gerçek kavrama geometrisi, oran, yön, 2 vitesli şanzıman) ve `stapler` (yan kesit + örs
+  yakın planı, içe/dışa bükme). Sunucuda üretildi: dişli `fcb6bee9a481` (94), zımba `49c5ba736a9c` (91), ikisi pass.
+  Stok: asansör onaylı + motor + dişli + zımba = 4 / 25.
+- Havuz: sahibin reddettiği ve hiç onaylamadığı aileler önerilmiyor (`owner_family_verdicts`): kilit, basınç/şekil, tesisat.
+- Ücretli yol: UTC gün değişiminde (2026-12-04) iki deneme yapacak; `jobs/pool-*/raw_storyboard.txt` ile teşhis edilecek.
+  Not: havuz konuları çoğu zaman mevcut şablonun başka anlatımı; asıl stok kaynağı yeni aileler.
+- Sıradaki aileler (veri): kilitli cıvata/diş, türbin/jeneratör, emniyet kemeri, köprü genleşme derzi.
+
 ### 2026-12-03 gece (3) — Claude (Claude Code)
 - Sahip: asansörü onayladı; kilit, uçak penceresi, lavabo reddedildi (konu). İstek: stokta sürekli 20-25 video.
 - Hata: panel Reddet manifest_path'i temizliyor; retler havuza ulaşmıyordu. Düzeltildi (`_rejected_studio_rows`), test var.
