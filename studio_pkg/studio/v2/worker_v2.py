@@ -88,6 +88,10 @@ def main():
                 beat("idle", reason=f"daily limit {DAILY} videos reached")
             elif failed_today >= 6:
                 beat("idle", reason=f"{failed_today} failed attempts today; waiting until tomorrow")
+            elif PAID and not choose_local(Path(JOBS)) and sum(
+                    1 for s in js if s["job"].startswith("pool-") and s.get("updated", "")[:10] == today
+                    and s["state"] == "failed") >= 2:
+                beat("idle", reason="2 paid topic attempts failed today; paused until tomorrow (raw outputs saved)")
             elif choose_local(Path(JOBS)):  # owner-approved templates first: free
                 beat("producing", mode="local", api=False)
                 subprocess.run([sys.executable, os.path.join(V2, "pipeline_v2.py"), "--next-local"], check=True)

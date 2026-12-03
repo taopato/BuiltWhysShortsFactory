@@ -58,17 +58,33 @@ def lines_of(sb):
     return [l for c in sb["chapters"] for l in c["lines"]] + [sb["closer"]["line"]]
 
 
+def unwrap(sb, depth=3):
+    """Models sometimes wrap the storyboard: {"storyboard": {...}} or {"topic": ..., "result": {"storyboard": {...}}}."""
+    if not isinstance(sb, dict) or "chapters" in sb or depth == 0:
+        return sb
+    found = [unwrap(v, depth - 1) for v in sb.values() if isinstance(v, dict)]
+    found = [f for f in found if isinstance(f, dict) and "chapters" in f]
+    return found[0] if len(found) == 1 else sb
+
+
+def _model_json(job, step, text):
+    """Parse model JSON; keep the raw text next to the job so a failure can be diagnosed, not guessed."""
+    Path(job, f"raw_{step}.txt").write_text(text, encoding="utf-8")
+    return unwrap(llm.parse_json(text))
+
+
 def step_storyboard(job, topic):
     p = os.path.join(job, "storyboard.json")
     if os.path.exists(p):
         return json.load(open(p))
-    sb = llm.parse_json(llm.ask(P.STORYBOARD, f"Topic: {topic}", max_tokens=3200, job=job, step="storyboard"))
+    sb = _model_json(job, "storyboard", llm.ask(P.STORYBOARD, f"Topic: {topic}", max_tokens=3200, job=job,
+                                                 step="storyboard"))
     if sb.get("error"):
         raise ValueError(f"model says topic does not fit the beats: {sb['error']}")
     probs = validate(sb)
     if probs:
-        sb = llm.parse_json(llm.ask(P.REPAIR, json.dumps({"problems": probs, "storyboard": sb}), max_tokens=3200,
-                                    job=job, step="repair"))
+        sb = _model_json(job, "repair", llm.ask(P.REPAIR, json.dumps({"problems": probs, "storyboard": sb}),
+                                                 max_tokens=3200, job=job, step="repair"))
         probs = validate(sb)
         if probs:
             raise ValueError("storyboard invalid after repair: " + "; ".join(probs[:5]))

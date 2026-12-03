@@ -122,3 +122,17 @@ class ReviseTests(unittest.TestCase):
         out = self.rev.run(str(self.req), propose_fn=lambda r, sb: {"feasible": True, "storyboard": bad},
                            render_fn=lambda *a: (0, {}))
         self.assertEqual(out["state"], "failed")
+
+
+class UnwrapTests(unittest.TestCase):
+    def test_wrapped_storyboards_are_unwrapped(self):
+        sys_path = str(V2)
+        import sys as _s
+        if sys_path not in _s.path:
+            _s.path.insert(0, sys_path)
+        pv = load("pipeline_v2")
+        sb = json.loads((V2 / "examples" / "elevator_brake.json").read_text(encoding="utf-8"))
+        self.assertEqual(pv.unwrap({"storyboard": sb}), sb)
+        self.assertEqual(pv.unwrap({"topic": "x", "result": {"storyboard": sb}}), sb)
+        self.assertEqual(pv.unwrap(sb), sb)
+        self.assertEqual(pv.unwrap({"error": "no_fit"}), {"error": "no_fit"})
