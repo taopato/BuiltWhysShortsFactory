@@ -897,7 +897,7 @@ def drawings_view() -> dict[str, Any]:
 @app.post("/api/studio/drawings/prompt", dependencies=[Depends(authenticate)])
 async def drawings_prompt(request: Request) -> dict[str, Any]:
     body = await request.json() or {}
-    ids = [str(x) for x in (body.get("topic_ids") or [])][:6]
+    ids = [str(x) for x in (body.get("topic_ids") or [])][:3]  # 3 topics x 4-5 modes is the most one file does well
     topics = {t["id"]: t for t in _owner_topics.load(ROOT / "storage" / "studio").get("topics", [])}
     def line(t: dict[str, Any]) -> str:  # topic + its first sentence + what must move: the drawing is made for this
         out = t["en"]

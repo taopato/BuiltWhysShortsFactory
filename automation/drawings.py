@@ -87,8 +87,8 @@ def check_source(src):
     if not (isinstance(kws, (list, tuple)) and 1 <= len(kws) <= 20 and all(isinstance(k, str) and 2 < len(k) <= 40 for k in kws)):
         problems.append("KEYWORDS must be a list of 1-20 short English words or phrases found in topic titles.")
     modes = meta.get("MODES")
-    if not (isinstance(modes, dict) and 2 <= len(modes) <= 7):
-        problems.append("MODES must be a dict with 2-7 entries: {\"hook\": \"...\", \"other_mode\": \"...\"}.")
+    if not (isinstance(modes, dict) and 2 <= len(modes) <= 30):
+        problems.append("MODES must be a dict with 2-30 entries: {\"hook\": \"...\", \"other_mode\": \"...\"}.")
     else:
         if "hook" not in modes:
             problems.append("MODES must contain \"hook\": the dramatic first 2 seconds.")
@@ -157,29 +157,50 @@ def draw(dr, mode, t, event):
             f = (t * speed + i / 10) % 1
             dr.ellipse(lerp(120, 960, f), y, 9, fill=mix(WATER, ACC, glow))
     dr.text(540, 1120, "OPEN" if gap >= 0.5 else "THIN WIRE", 40, BAD if gap >= 0.5 else DIM)
-    return {"cam": (1.05 + 0.05 * seg(t, 0, 6), 540, 940), "impacts": [event] if mode in ("hook", "melt") else []}
+    zoom, cx = {"hook": (1.4, 540), "flow": (1.0, 540), "heat": (1.25, 540), "melt": (1.5, 540)}.get(mode, (1.1, 540))
+    return {"cam": (zoom + 0.06 * seg(t, 0, 9), cx, 930), "impacts": [event] if mode in ("hook", "melt") else []}
 '''
 
-PROMPT_HEAD = """You are writing ONE Python file: a new animated drawing for BuiltWhys, an English YouTube Shorts channel.
-Videos are vertical 1080x1920, dark navy "technical blueprint" style; the engine draws the background, titles and
-subtitles. Your file only draws the mechanism, frame by frame.
+PROMPT_HEAD = """You are a senior motion designer AND a mechanical engineer. You are writing ONE Python file: a new
+animated drawing for BuiltWhys, an English YouTube Shorts channel. Videos are vertical 1080x1920, dark navy
+"technical blueprint" style; the engine draws the background, titles and subtitles. Your file only draws the
+mechanism, frame by frame. Take your time: plan fully before you write code. Quality matters more than length.
 
 TOPIC(S) THIS DRAWING MUST SHOW:
 {topics}
 
+HOW YOUR FILE IS USED (read this, it decides the design):
+A video is 35-45 s long and has 5-6 chapters of 5-9 s. EVERY chapter shows ONE of your modes, chosen by a script
+writer who reads your MODES descriptions. If a topic has only one or two modes, the same picture is repeated in
+every chapter and viewers swipe away. So EACH TOPIC NEEDS ITS OWN 4-5 MODES THAT LOOK CLEARLY DIFFERENT IN A
+SCREENSHOT, telling the story in order:
+  1. <prefix>_hook    the danger or mystery, already moving at t=0, the key moment at `event` (0.5 s): something
+                      snaps, fires, bursts, slams, sparks. The most dramatic image of the whole video.
+  2. <prefix>_inside  the cut-away reveal: the outer shell opens / becomes transparent and the hidden part appears.
+  3. <prefix>_how     close-up of the hidden part doing its job, step by step (camera zoomed in on it).
+  4. <prefix>_trick   the clever detail / the surprising "aha" (a second angle, a different moment, or a
+                      comparison: without it -> danger in red, with it -> safe in green).
+  5. <prefix>_safe    (optional) the outcome: danger avoided, everything settles, GOOD green.
+Different means: a different moment of the mechanism, a different camera (zoom/centre), different parts
+highlighted, a different colour state. Two modes that would look the same in a screenshot are a failure.
+Also add "hook" = the first topic's hook (the engine requires that exact name; it may draw the same as
+<prefix>_hook).
+
 WHAT THE FILE MUST CONTAIN (exact names):
 - FAMILY = "short_lowercase_name"          e.g. "airbag" (letters, digits, _; not: elevator, engine, seatbelt, gears ...)
 - TITLE_TR = "Turkish name"                e.g. "Hava yastığı"
-- KEYWORDS = ["words", "found in topic titles"]   1-20 English words/phrases, lowercase
+- KEYWORDS = ["words", "found in topic titles"]   1-20 English words/phrases, lowercase, taken from the topics
 - DRAWS = "One sentence: exactly what the drawing shows."
-- MODES = {{"hook": "...", "mode2": "...", ...}}   2-7 modes; "hook" is the dramatic first 2 seconds (the key moment
-  at 0.5 s: something snaps, fires, crashes, bursts). Each other mode = one step of the explanation.
+- MODES = {{"hook": "...", "lid_hook": "...", "lid_inside": "...", ...}}   up to 30 entries; names lowercase,
+  max 15 characters; each description (max 200 chars) says WHAT IS SEEN and WHAT HAPPENS AT `event`, so the
+  script writer can match it to a sentence ("the spring compresses and the valve lifts at event; steam escapes").
 - def draw(dr, mode, t, event): draws one frame.
-    mode  = one of MODES;  t = seconds since this part started (0..~8);  event = second of the key moment
-            (0.5 in hook). Everything must MOVE continuously with t (never a still picture) and the key change
-            must happen at `event`.
-    return {{"cam": (zoom 1.0-1.5, center_x, center_y), "impacts": [seconds of crashes/snaps, red flash + shake],
-             "clicks": [seconds of small click sounds]}}   (all keys optional)
+    mode  = one of MODES;  t = seconds since this chapter started (0..~9);  event = second of the key moment
+            (0.5 in hooks, 1-4 s elsewhere). Everything must MOVE continuously with t (never a still picture),
+            the key change must happen exactly at `event`, and the motion must keep going until t = 9
+            (follow-through, settling, flow): never freeze after the event.
+    return {{"cam": (zoom 1.0-1.6, center_x, center_y), "impacts": [seconds of crashes/snaps, red flash + shake],
+             "clicks": [seconds of small click sounds]}}   (all keys optional; vary cam per mode)
 
 DRAWING API (coordinates are always 1080x1920 logical pixels; colours are (r, g, b) tuples):
 - dr.line([(x, y), (x, y), ...], colour, width)
@@ -201,20 +222,34 @@ cut-away views, thick outlines, depth with shade_rect/soft_shadow, glowing yello
 red (BAD) for danger. A viewer must understand it with the sound off.
 
 QUALITY BAR (these videos compete with millions of Shorts; a weak drawing is scrolled past in 1 second):
-- Plan first (in your head): for each topic, what is the ONE hidden part, and what must the viewer SEE happen to it?
-  Then design the modes as a story: hook (the danger or mystery, already moving at t=0, the key moment at 0.5 s) ->
-  what is inside (cut-away reveal) -> the trick working step by step -> the outcome (danger avoided, GOOD green).
-- If several topics are listed, make ONE scene per topic and name each topic's modes with its own prefix
-  (e.g. "lid_hook", "lid_flow"); each topic must still have its own dramatic hook-style mode, and MODES must also
-  contain "hook" (use the first topic's hook).
-- Recognisable shapes: draw the real object's silhouette in true proportions first (a cup looks like a cup), then
-  cut it open. Use 3-4 tones per part (shade_rect top/bottom colours, soft_shadow) so it looks solid, not flat.
-- Motion everywhere: liquids flow as moving dots, springs compress, parts slide with ease(), small idle vibration;
-  the camera ("cam") slowly zooms toward the part that matters in each mode.
-- At most 2 labels on screen at a time, each 1-2 UPPERCASE words, placed next to the part with a short dim_label or
-  line. Never cover the moving part. Numbers only if certain (e.g. "68°C" only if you are sure it is standard).
-- The key moment must be unmistakable: a red flash/impact for danger, a yellow glow for the saving part, then green.
-- Avoid: tiny details under 20 px, more than ~12 moving parts, text-heavy screens, people, faces, logos.
+- Plan first, in this order: (1) for each topic, the ONE hidden part and what the viewer must SEE happen to it;
+  (2) the real engineering: how it actually works (as described on the topic's English Wikipedia article),
+  with correct part names, directions of motion and order of events: never invent a mechanism;
+  (3) the 4-5 modes per topic as a story (see above); (4) shared drawing helpers; (5) only then the code.
+- Recognisable shapes: draw the real object's silhouette in true proportions first (a cup looks like a cup, a car
+  hood looks like a car front), then cut it open. Use 3-4 tones per part (shade_rect top/bottom colours,
+  soft_shadow) so it looks solid, not flat. Three depth layers: faint background structure, the main object,
+  the bright moving part.
+- Motion design: anticipation before the event (a small tremble, pressure building, a gauge rising), a fast
+  decisive change at `event` (ease_out), then follow-through (bounce, settle, flow continues). Secondary motion
+  everywhere: liquids/gas/current as moving dots, springs compress, sparks, steam puffs, a slight idle vibration.
+- Camera: every mode sets its own "cam": hook/trick zoom 1.3-1.6 onto the part that matters; inside/safe wider
+  (1.0-1.15); a slow push (zoom grows ~0.05-0.1 over the mode) so no frame is static.
+- Colour language, always the same: LINE/DIM for structure, ACC yellow glow = the saving part in action, BAD red =
+  danger (flash at impacts), GOOD green = safe outcome, WATER blue = liquids/air/current.
+- Labels: at most 2 on screen at a time, each 1-2 UPPERCASE words, size 34-48, next to the part with a short
+  dim_label or line, never covering the moving part. Numbers only if certain (e.g. "68°C" only if standard).
+- The key moment must be unmistakable with the sound off: red flash/impact for danger, yellow glow for the
+  saving part, then green.
+- Avoid: tiny details under 20 px, more than ~12 moving parts at once, text-heavy screens, people, hands, faces,
+  animals, logos, brand names.
+
+FINAL SELF-CHECK before you reply (fix anything that fails):
+- Every topic has 4-5 modes and no two modes look alike in a screenshot; "hook" exists.
+- At t = 0 of every mode something is already moving; at t = 9 it is still moving.
+- The key change happens exactly at `event`; the mechanism is physically right.
+- Everything stays inside x 60..1020, y 420..1440; labels are short and readable.
+- Only the allowed imports and names are used; draw() never raises for any mode, t in 0..12, event in 0.5..5.
 
 Here is a complete, working example of the format (a different topic; do not copy its drawing):
 ```python

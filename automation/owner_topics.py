@@ -84,8 +84,9 @@ does X save you" topics. Do NOT repeat or rephrase anything in the ALREADY MADE 
 
 Return ONLY this JSON (no text before or after):
 {"topics":[{"topic_en":"...","topic_tr":"Turkish translation","hook":"English first sentence, max 10 words",
-"why":"Turkish, one sentence: why people will watch to the end","mechanism":"English, 4-6 short steps joined
-with ' -> ': what the drawing shows moving, first step = the danger or mystery","proof":"Turkish, one sentence: where this question already went viral (platform / type of
+"why":"Turkish, one sentence: why people will watch to the end","mechanism":"English, 4-5 short steps joined
+with ' -> ', one per scene of the video: the danger or mystery -> what is hidden inside -> how the part works ->
+the clever trick -> the safe outcome","proof":"Turkish, one sentence: where this question already went viral (platform / type of
 channel / trend), no invented numbers","wikipedia":"exact English Wikipedia article title"}]}
 
 ALREADY MADE (do not repeat):

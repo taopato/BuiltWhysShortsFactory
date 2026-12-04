@@ -98,7 +98,7 @@
       h += `<p class="sh-status">🎉 Çizim bekleyen konu yok. Önce "💡 Konu ekle" ile konu ekleyebilirsin.</p>`;
     } else {
       h += `<div class="dw-step"><h3><span class="dw-num">1</span>Hangi konu için?</h3>`
-        + `<p class="dw-small">Bir konu seç. Aynı çizime uyan başka konular varsa onları da işaretle (en çok 6).</p>`
+        + `<p class="dw-small">Bir konu seç. Aynı çizime uyan başka konular varsa onları da işaretle (en çok 3: her konu 4-5 ayrı sahneyle çizilsin diye).</p>`
         + d.waiting.slice(0, 5).map(topicRow).join('')
         + (d.waiting.length > 5 ? `<details><summary class="dw-small" style="cursor:pointer;margin-top:8px">Diğer ${d.waiting.length - 5} konuyu göster</summary>`
           + d.waiting.slice(5, 30).map(topicRow).join('') + `</details>` : '') + `</div>`
@@ -123,7 +123,7 @@
   }
 
   function selected() {
-    return [...root().querySelectorAll('.dw-topic input:checked')].map(x => x.value).slice(0, 6);
+    return [...root().querySelectorAll('.dw-topic input:checked')].map(x => x.value).slice(0, 3);
   }
 
   function bind() {

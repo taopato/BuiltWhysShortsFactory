@@ -85,8 +85,8 @@ def check_source(src):
     if not (isinstance(kws, (list, tuple)) and 1 <= len(kws) <= 20 and all(isinstance(k, str) and 2 < len(k) <= 40 for k in kws)):
         problems.append("KEYWORDS must be a list of 1-20 short English words or phrases found in topic titles.")
     modes = meta.get("MODES")
-    if not (isinstance(modes, dict) and 2 <= len(modes) <= 7):
-        problems.append("MODES must be a dict with 2-7 entries: {\"hook\": \"...\", \"other_mode\": \"...\"}.")
+    if not (isinstance(modes, dict) and 2 <= len(modes) <= 30):
+        problems.append("MODES must be a dict with 2-30 entries: {\"hook\": \"...\", \"other_mode\": \"...\"}.")
     else:
         if "hook" not in modes:
             problems.append("MODES must contain \"hook\": the dramatic first 2 seconds.")
@@ -138,7 +138,8 @@ def catalog_line(fam, meta):
     modes = " | ".join(f"\"{k}\" ({v})" for k, v in meta["MODES"].items())
     return (f"- {fam}: {fam.upper()} family (owner drawing: {meta['DRAWS']}) {{mode: {modes}, event_line: int "
             "(line of this chapter where the key moment happens)}. One drawing may hold several mechanisms: use ONLY "
-            "the modes that show THIS topic's mechanism (repeating one mode with a different event_line is fine). "
+            "the modes that show THIS topic's mechanism, a DIFFERENT mode in each chapter in story order (hook -> "
+            "inside -> how -> trick -> safe); repeat a mode only when this topic has no other mode left. "
             "Open with \"hook\" if it is this topic's mechanism, otherwise open with this topic's own mode: in the "
             "first chapter its key moment fires at 0.5 s.\n")
 
@@ -361,7 +362,7 @@ def preview_storyboard(meta):
     fam = meta["FAMILY"]
     modes = ["hook"] + [m for m in meta["MODES"] if m != "hook"]
     chapters = []
-    for i, mode in enumerate(modes[:7]):
+    for i, mode in enumerate(modes[:16]):
         chapters.append({"chip": "" if i == 0 else f"MODE {i + 1}/{len(modes)}", "title": mode.upper()[:22],
                          "accent": [mode.upper()[:22]],
                          "lines": [f"Preview: {mode.replace('_', ' ')}.", " ".join(meta["MODES"][mode].split()[:10])],
