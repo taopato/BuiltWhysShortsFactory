@@ -220,15 +220,94 @@ def load_into(beats, seg, directory):
         beats[meta["FAMILY"]] = _beat(mod, seg)
 
 
+SHOTS = ("wide", "close", "slow", "pan")
+SLOW = 0.55  # "slow" shot: the drawing's clock runs at 55% around the key moment
+
+
+def vary_shots(sb):
+    """An owner drawing has ONE scene per topic, so a video used to show the same picture, framed the same way, in
+    3-5 chapters. Every repeat of a scene now gets the next shot (wide -> close-up on the moving part -> slow motion
+    -> panning detail), so no two chapters look alike. Returns True if sb changed."""
+    seen, changed = {}, False
+    for ch in sb.get("chapters", []):
+        b = ch.get("beat")
+        if not isinstance(b, dict) or not b.get("mode"):
+            continue
+        k = (b.get("type"), b["mode"])
+        shot = SHOTS[seen.get(k, 0) % len(SHOTS)]
+        seen[k] = seen.get(k, 0) + 1
+        if b.get("shot") != shot:
+            b["shot"], changed = shot, True
+    cl = (sb.get("closer") or {}).get("beat")
+    if isinstance(cl, dict) and cl.get("mode") and cl.get("shot") != "wide":
+        cl["shot"], changed = "wide", True
+    return changed
+
+
+_FOCUS = {}
+
+
+def _focus(mod, dr, mode, ev):
+    """Where the drawing moves around its key moment, in 1080x1920 units: (cx, cy, zoom). Found by diffing three
+    frames drawn off-screen, so it works for any owner drawing without knowing its layout."""
+    key = (id(mod), mode, round(ev, 2))
+    if key in _FOCUS:
+        return _FOCUS[key]
+    out = (540, 960, 1.45)
+    try:
+        from PIL import Image, ImageChops
+        size = dr.img.size
+        ss = size[0] / 1080.0
+        frames = []
+        for t in (max(0.0, ev - 0.4), ev + 0.5, ev + 1.4):
+            img = Image.new("RGB", size)
+            mod.draw(dr.__class__(img), mode, t, ev)
+            frames.append(img.convert("L"))
+        box = None
+        for a, b in zip(frames, frames[1:]):
+            bb = ImageChops.difference(a, b).point(lambda v: 255 if v > 40 else 0).getbbox()
+            if bb:
+                box = bb if box is None else (min(box[0], bb[0]), min(box[1], bb[1]), max(box[2], bb[2]),
+                                              max(box[3], bb[3]))
+        if box:
+            x0, y0, x1, y1 = (v / ss for v in box)
+            bw, bh = max(x1 - x0, 60), max(y1 - y0, 60)
+            z = max(1.3, min(1.9, 0.75 * min(1080 / bw, 1920 / bh)))
+            out = ((x0 + x1) / 2, (y0 + y1) / 2, z)
+    except Exception:  # a drawing that cannot be measured keeps the centre close-up
+        pass
+    _FOCUS[key] = out
+    return out
+
+
 def _beat(mod, seg):
     def fn(dr, lt, b, c):
         mode = b.get("mode", "hook")
-        res = mod.draw(dr, mode, lt, c.ev(b)) or {}
+        ev = c.ev(b)
+        shot = b.get("shot", "wide")
+        td = ev + (lt - ev) * SLOW if shot == "slow" else lt
+        res = mod.draw(dr, mode, td, ev) or {}
         if not isinstance(res, dict):
             res = {}
+        if shot == "slow":  # event times the drawing reports are on its own clock: put them back on the video's
+            for k in ("impacts", "whoosh", "clicks"):
+                if isinstance(res.get(k), list):
+                    res[k] = [ev + (x - ev) / SLOW for x in res[k] if isinstance(x, (int, float))]
         cam = res.get("cam")
-        if not (isinstance(cam, (tuple, list)) and len(cam) == 3):
-            res["cam"] = (1.0 + 0.05 * seg(lt, 0, c.dur), 540, 960)  # slow push: never a static frame
+        k = seg(lt, 0, c.dur)
+        if shot in ("close", "slow", "pan"):
+            fx, fy, z = _focus(mod, dr, mode, ev)
+            if shot == "close":
+                cam = (z * (1.0 + 0.06 * k), fx, fy)
+            elif shot == "slow":  # start wide, close in on the moment as it happens in slow motion
+                kz = seg(lt, max(0.0, ev - 0.6), ev + 0.8)
+                cam = (1.08 + (z - 1.08) * kz, 540 + (fx - 540) * kz, 960 + (fy - 960) * kz)
+            else:  # pan across the moving part at a medium zoom
+                zp = max(1.3, z * 0.85)
+                cam = (zp, fx - 150 + 300 * k, fy + 60 - 120 * k)
+        elif not (isinstance(cam, (tuple, list)) and len(cam) == 3):
+            cam = (1.0 + 0.05 * k, 540, 960)  # slow push: never a static frame
+        res["cam"] = cam
         return res
     return fn
 

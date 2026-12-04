@@ -94,22 +94,51 @@ ALREADY MADE (do not repeat):
 
 def prompt_tr(studio_dir: Path) -> str:
     """The copy-paste prompt for Claude/Codex, with every topic the factory already has so ideas never repeat."""
-    made = [t.get("en", "") for t in load(studio_dir).get("topics", [])]
+    made = _channel_titles(studio_dir)  # every video already on (or waiting for) the channel, old ones included
+    made += [t.get("en", "") for t in load(studio_dir).get("topics", [])]
     try:
-        for d in sorted((studio_dir / "jobs").iterdir())[-150:]:
+        jobs = sorted((studio_dir / "jobs").iterdir())[-150:]
+    except OSError:
+        jobs = []
+    for d in jobs:  # one unreadable job must not hide all the others
+        try:
             st = json.loads((d / "status.json").read_text(encoding="utf-8"))
-            made.append(str(st.get("topic", "")).splitlines()[0] if st.get("topic") else "")
-    except (OSError, ValueError):
-        pass
+        except (OSError, ValueError):
+            continue
+        made.append(str(st.get("topic", "")).splitlines()[0] if st.get("topic") else "")
     made = list(dict.fromkeys(m.strip() for m in made if m and m.strip()))
     have = [f"- {c.get('draws') or c.get('title_tr')} (keywords: {', '.join(c.get('keywords', [])[:12])})"
             for c in _custom(studio_dir).values()]
     have += [f"- {f}: {', '.join(k)}" for f, k in FAMILY_KEYWORDS.items()]
-    reuse = ("\n\nDRAWINGS WE ALREADY HAVE: about 8 of your 25 topics should be NEW questions these existing drawings "
-             "can show (use their keywords in the title); they go into production the same day:\n" + "\n".join(have)
-             ) if have else ""
+    # Each owner drawing has one scene per topic: a "new" question with the same answer shows the same picture again
+    # (e.g. "when does an airbag fire" and "why does an airbag deflate" became one video twice). So: few, and only
+    # with a different answer.
+    reuse = ("\n\nDRAWINGS WE ALREADY HAVE (they go into production the same day): at most 5 of your 25 topics may "
+             "use them, and ONLY when the answer is a DIFFERENT part or moment of the drawing than the ALREADY MADE "
+             "video on the same object (a new wording of the same answer shows the same picture twice: never do "
+             "that). Use their keywords in the title:\n" + "\n".join(have)) if have else ""
     return PROMPT_TR.replace("\nALREADY MADE (do not repeat):\n", reuse + "\n\nALREADY MADE (do not repeat):\n") \
-        + "\n".join(f"- {m}" for m in made[-200:])
+        + "\n".join(f"- {m}" for m in made[-300:])
+
+
+def _channel_titles(studio_dir: Path) -> list[str]:
+    """Titles of videos that were published, removed, archived or are waiting for approval (Control Center DB)."""
+    import sqlite3
+    db = studio_dir.parent / "approval_queue.sqlite3"
+    if not db.is_file():
+        return []
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
+        try:
+            rows = con.execute(
+                "SELECT DISTINCT title FROM jobs WHERE title IS NOT NULL AND (status IN ('published', 'approved', "
+                "'pending_review', 'held', 'archived', 'removed') OR id IN (SELECT job_id FROM publications)) "
+                "ORDER BY created_at").fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return []
+    return [str(r[0]).split(":")[0].replace("_", " ").strip() for r in rows if r[0]]
 
 
 def _path(studio_dir: Path) -> Path:

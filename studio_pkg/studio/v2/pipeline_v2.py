@@ -570,7 +570,8 @@ def produce(job, sb):
     import custom_families
     import sandbox
     custom = custom_families.files_for(sb.get("family"))  # owner drawing: render only inside the sandbox
-    if custom and custom_families.own_opening(sb):  # never open on another topic's scene of a shared drawing
+    # never open on another topic's scene of a shared drawing; never show the same framing twice
+    if custom and (custom_families.own_opening(sb) | custom_families.vary_shots(sb)):
         Path(job, "storyboard.json").write_text(json.dumps(sb, indent=2), encoding="utf-8")
     progress.step("hook")
     if custom:
