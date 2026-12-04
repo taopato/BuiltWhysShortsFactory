@@ -105,7 +105,8 @@ def _fit(d, text, weight, size, width, max_rows, min_size=34):
     while True:
         f = font(size, weight)
         rows = _wrap(d, text, f, width)
-        if len(rows) <= max_rows or size <= min_size:
+        fits = len(rows) <= max_rows and all(d.textlength(r, font=f) <= width for r in rows)  # one long word too
+        if fits or size <= min_size:
             return f, rows, size
         size -= 4
 
@@ -241,8 +242,8 @@ def segment_part(job, idx, total, title, out):
         bd.text((PX0, 300 + r * (tf.size + 10)), row, font=tf, fill=LINE)
     edge = Image.new("L", (PIC_W, LH), 255)
     ed = ImageDraw.Draw(edge)
-    for i in range(40):  # feather the drawing's left/right edges into the grid
-        v = int(255 * i / 40)
+    for i in range(90):  # feather the drawing's left/right edges into the grid (zoomed shots end softly)
+        v = int(255 * (i / 90) ** 1.5)
         ed.line([(i, 0), (i, LH)], fill=v)
         ed.line([(PIC_W - 1 - i, 0), (PIC_W - 1 - i, LH)], fill=v)
     fbytes = PIC_W * LH * 3
