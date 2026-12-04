@@ -155,8 +155,9 @@
     if (open) box.querySelector('details.sp-details').open = true;
   }
 
-  async function refresh() {
-    if (document.hidden || typeof api !== 'function') return;
+  async function refresh(force) {
+    // poll only while visible, but always draw once on load so the box never sits on "Kontrol ediliyor"
+    if (typeof api !== 'function' || (document.hidden && !force && last)) return;
     try {
       last = await api('/api/studio/progress');
       render(last);
@@ -172,4 +173,6 @@
     refresh();
   };
   setInterval(refresh, 4000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true); });
+  refresh(true);
 })();

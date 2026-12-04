@@ -83,7 +83,8 @@ def main() -> int:
         act(jid, "unreserve")
     # what the browser sends today (no human_confirmed) vs. with confirmation
     r = c.post(f"/api/jobs/{jid}/action", json={"action": "approve", "note": ""})
-    check("approve WITHOUT human_confirmed (browser body)", r.status_code == 200, f"{r.status_code} {r.text[:160]}")
+    check("approve without the 'I watched it' tick is refused (the UI sends it when ticked)", r.status_code == 409,
+          f"{r.status_code}")
     if status(jid)["status"] != "approved":
         act(jid, "approve", human_confirmed=True)
     check("approved after approve", status(jid)["status"] == "approved", str(dict(status(jid))))
@@ -108,6 +109,9 @@ def main() -> int:
           str(rev_id))
     if rev_id:
         act(rev_id, "reject", note="E2E reject")
+    # editing the title sends an approved video back to review (by design); approve again before scheduling
+    if status(jid)["status"] != "approved":
+        act(jid, "approve", human_confirmed=True)
     # schedule + slots + settings
     r = c.post("/api/schedule", json={"job_id": jid, "scheduled_at": "2030-01-01T20:00:00+03:00", "platforms": "youtube"})
     check("POST /api/schedule", r.status_code == 200, f"{r.status_code} {r.text[:160]}")
