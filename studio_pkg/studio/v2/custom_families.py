@@ -180,6 +180,23 @@ def active(studio=None):
     return out
 
 
+def own_opening(sb):
+    """An owner drawing holds several topics but only one shared "hook" scene (e.g. the saw for every safety video).
+    A video must open on ITS OWN mechanism, so every "hook" chapter takes the topic's main mode. The model is told
+    this in the catalog line, but it does not always listen; this makes it certain. Returns True if sb changed."""
+    beats = [c.get("beat") for c in sb.get("chapters", []) if isinstance(c.get("beat"), dict)]
+    own = [b.get("mode") for b in beats if b.get("mode") and b.get("mode") != "hook"]
+    if not own:
+        return False
+    main = max(dict.fromkeys(own), key=own.count)  # most used; ties go to the earliest
+    changed = False
+    for b in beats:
+        if b.get("mode") == "hook":
+            b["mode"] = main
+            changed = True
+    return changed
+
+
 def files_for(family, studio=None):
     """Code files the beats engine needs for this storyboard family ([] for built-in families)."""
     return [(a["family"], a["path"]) for a in active(studio) if a["family"] == family]
