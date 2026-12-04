@@ -13,9 +13,10 @@
   <aside class="sidebar">
     <div class="brand"><span class="mark">BW</span><div><strong>BuiltWhys</strong><small>Control Center</small></div></div>
     <nav>
-      <button class="nav active" data-view="overview">Genel Bak&#305;&#351;</button>
+      <button class="nav" data-view="home">🏠 Ana Sayfa</button>
+      <button class="nav" data-view="overview">Genel Bak&#305;&#351;</button>
       <button class="nav" data-view="videos">Video Havuzu <span id="reviewBadge" class="badge">0</span></button>
-      <button class="nav" data-view="topics">Konular</button>
+      <button class="nav" data-view="topics">💡 Konular</button>
       <button class="nav" data-view="calendar">Yay&#305;n Takvimi</button>
       <button class="nav" data-view="analytics">Analitik</button>
       <button class="nav" data-view="roomora">Roomora</button>
@@ -26,7 +27,8 @@
   </aside>
   <main>
     <header><div><p class="eyebrow">EVERY DESIGN HAS A REASON</p><h1 id="pageTitle">Genel Bak&#305;&#351;</h1></div><button id="refresh" class="ghost">Yenile</button></header>
-    <section id="overview" class="view active">
+    <section id="home" class="view"><div id="homeRoot"></div></section>
+    <section id="overview" class="view">
       <div id="summaryCards" class="stats"></div>
       <article class="panel production-panel">
         <div class="panel-head"><div><h2>Şu an üretiliyor</h2><p>Sunucudaki üreticinin canlı çalışma durumu</p></div><span id="productionLive" class="chip pending_review">Kontrol ediliyor</span></div>
@@ -132,7 +134,8 @@
   <link rel="stylesheet" href="/assets/production.css?v=20260726-1">
   <script src="/assets/app.js?v=20260812-3" defer></script>
   <script src="/assets/production.js?v=20261204-topics" defer></script>
-  <script src="/assets/topics.js?v=20261204-1" defer></script>
+  <script src="/assets/topics.js?v=20261204-2" defer></script>
+  <script src="/assets/simple.js?v=20261204-1" defer></script>
   <script src="/assets/policy-ui.js?v=20260726-1" defer></script>
   <style>
     .roomora-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;background:linear-gradient(135deg,#132f49,#2f6fa8)}

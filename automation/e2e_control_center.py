@@ -148,6 +148,7 @@ def main() -> int:
             r = c.post(f"/api/studio/topics/{tid}", json={"action": action})
             check(f"topic action {action}", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
     get("/assets/topics.js")
+    get("/assets/simple.js")
     shutil.rmtree(tmp, ignore_errors=True)
     return report()
 
