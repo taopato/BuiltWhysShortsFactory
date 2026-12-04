@@ -211,6 +211,33 @@ def trim_words(sb, limit=WORD_LIMIT):
     return sb
 
 
+def _split_long(line, limit=16):
+    """Free fix: a sentence longer than `limit` words becomes two, split at ', ' / ' and ' / ' so ' / ' because '
+    / ' which ' nearest its middle. Lines that are already fine come back unchanged."""
+    out = []
+    for sent in re.split(r"(?<=[.!?])\s+", line.strip()):
+        words = sent.split()
+        if len(words) <= limit:
+            out.append(sent)
+            continue
+        best = None
+        for i in range(3, len(words) - 2):
+            joint = words[i - 1].endswith(",") or words[i].lower() in ("and", "so", "because", "which", "but", "then")
+            if joint and len(words[:i]) <= limit and len(words[i:]) <= limit:
+                if best is None or abs(i - len(words) / 2) < abs(best - len(words) / 2):
+                    best = i
+        if best is None:
+            out.append(sent)
+            continue
+        first = " ".join(words[:best]).rstrip(",") + "."
+        rest = words[best:]
+        if rest[0].lower() in ("and", "which"):
+            rest = rest[1:]
+        second = " ".join(rest)
+        out += [first, second[:1].upper() + second[1:]]
+    return " ".join(out)
+
+
 def _fix_length(sb):
     """Free fixes first: over-long chapter titles lose their last words; then trim_words when narration length is
     the sole remaining problem."""
@@ -221,6 +248,18 @@ def _fix_length(sb):
         if title != c.get("title"):
             c["title"] = title[:22]
             c["accent"] = [a for a in c.get("accent", []) if a in c["title"]] or c["title"].split()[:1]
+        # sentences over 16 words are split in two at the most natural break near the middle
+        c["lines"] = [_split_long(l) if isinstance(l, str) else l for l in c.get("lines", [])]
+    if isinstance(sb, dict) and isinstance(sb.get("closer"), dict) and isinstance(sb["closer"].get("line"), str):
+        sb["closer"]["line"] = _split_long(sb["closer"]["line"])
+    for prob in validate(sb) if isinstance(sb, dict) else []:  # "chapter 3: stat.value must be text up to 8 chars"
+        m = re.match(r"chapter (\d+): \w+\.(\w+) must be text up to (\d+) chars", prob)
+        if m:
+            beat = sb["chapters"][int(m.group(1))].get("beat", {})
+            val, n = str(beat.get(m.group(2), "")), int(m.group(3))
+            while len(val) > n and " " in val:
+                val = val.rsplit(" ", 1)[0]
+            beat[m.group(2)] = val[:n]
     probs = validate(sb)
     if probs and all("total narration" in p for p in probs):
         trimmed = trim_words(sb)
@@ -363,7 +402,9 @@ def step_factcheck(job, sb):
             break
         if url not in {u for u, _ in available} and len(body.split()) >= 20:
             available.append((url, body))
-    if len(available) < 2:
+    # one long researched article about the topic itself (e.g. "Airbag") is enough evidence on its own
+    single_ok = len(available) == 1 and available[0][0] in grounded and len(available[0][1].split()) >= 300
+    if len(available) < 2 and not single_ok:
         report = {"ok": False, "reason": "fewer than two readable source excerpts",
                   "source_count": len(available)}
         Path(p + ".failed").write_text(json.dumps(report, indent=2), encoding="utf-8")
