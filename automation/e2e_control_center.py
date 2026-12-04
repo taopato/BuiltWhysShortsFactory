@@ -1,4 +1,4 @@
-"""End-to-end check of every Control Center route and job action, against a COPY of the live database.
+﻿"""End-to-end check of every Control Center route and job action, against a COPY of the live database.
 
 Run inside a throwaway container built from the panel image (same code + the studio mounts):
     python3 automation/e2e_control_center.py
@@ -123,7 +123,7 @@ def main() -> int:
     check("POST /api/slots", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
     r = c.delete("/api/slots/6/09:15")
     check("DELETE /api/slots", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
-    r = c.patch("/api/settings", json={"values": {"studio_auto_approve_after_hours": "12"}})
+    r = c.patch("/api/settings", json={"values": {"max_publications_per_day": "2"}})
     check("PATCH /api/settings", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
     failed = con.execute("SELECT id FROM jobs WHERE status='failed' ORDER BY updated_at DESC LIMIT 1").fetchone()
     if failed:
