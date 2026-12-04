@@ -85,8 +85,9 @@ def main():
           f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", a.video, "-f", "f32le", "-ar", str(SR), "-ac", "1",
                     "-i", tmpwav, "-map", "0:v", "-map", "1:a", "-c:v", "copy",
-                    "-af", ln, "-ar", "48000", "-c:a", "aac", "-b:a", "192k",
-                    "-shortest", tmp], check=True)
+                    "-af", ln, "-ar", "48000", "-ac", "2", "-c:a", "aac", "-b:a", "128k",
+                    # Instagram Reels rejects files whose index (moov) sits at the end: put it first
+                    "-movflags", "+faststart", "-shortest", tmp], check=True)
     os.remove(tmpwav)
     os.replace(tmp, a.out)
     print(json.dumps({"ok": True, "out": a.out}))

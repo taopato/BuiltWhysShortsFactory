@@ -1,0 +1,139 @@
+"""End-to-end check of every Control Center route and job action, against a COPY of the live database.
+
+Run inside a throwaway container built from the panel image (same code + the studio mounts):
+    python3 automation/e2e_control_center.py
+Nothing reaches YouTube/Meta: publishing only writes a schedule row in the copy; external refresh routes are skipped.
+Prints one line per check and exits 1 if anything failed.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import sqlite3
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import automation.control_center_api as api  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+RESULTS: list[tuple[bool, str, str]] = []
+
+
+def check(name: str, ok: bool, detail: str = "") -> None:
+    RESULTS.append((ok, name, detail))
+    print(("PASS " if ok else "FAIL ") + name + (f"  -- {detail}" if detail else ""), flush=True)
+
+
+def main() -> int:
+    tmp = Path(tempfile.mkdtemp())
+    db = tmp / "queue.sqlite3"
+    src = sqlite3.connect(str(api.DB_PATH))
+    dst = sqlite3.connect(str(db))
+    src.backup(dst)
+    src.close()
+    dst.close()
+    api.DB_PATH = db
+    api.app.dependency_overrides[api.authenticate] = lambda: "e2e"
+    c = TestClient(api.app)
+
+    def get(path, expect=200, name=None):
+        r = c.get(path)
+        check(name or f"GET {path}", r.status_code == expect, f"{r.status_code} {r.text[:160] if r.status_code != expect else ''}")
+        return r
+
+    for p in ("/healthz", "/about", "/privacy", "/terms", "/data-deletion", "/", "/api/me", "/api/dashboard",
+              "/api/factory", "/api/schedule", "/api/slots", "/api/settings", "/api/analytics",
+              "/api/studio/progress", "/assets/app.js", "/assets/production.js", "/assets/policy-ui.js"):
+        get(p)
+    for f in ("pending", "pool", "rejected", "published"):
+        for so in ("score_desc", "newest", "views_desc"):
+            get(f"/api/jobs?view={f}&sort={so}", name=f"GET /api/jobs view={f} sort={so}")
+
+    con = sqlite3.connect(str(db))
+    con.row_factory = sqlite3.Row
+    studio = [dict(r) for r in con.execute(
+        "SELECT * FROM jobs WHERE source_job_id<>'' AND replace(manifest_path,char(92),'/') LIKE '%/studio/jobs/%' "
+        "AND status IN ('pending_review','approved') ORDER BY created_at")]
+    check("studio videos present in copy", len(studio) >= 2, f"{len(studio)} found")
+    if len(studio) < 2:
+        return report()
+    a, b = studio[0], studio[-1]
+    for j in (a, b):
+        r = get(f"/api/jobs/{j['id']}", name=f"GET job detail {j['title'][:30]}")
+        if r.status_code == 200:
+            d = r.json()
+            check(f"detail media_available {j['title'][:30]}", bool(d.get("media_available")), str(d.get("media_error", "")))
+        r = c.get(f"/api/jobs/{j['id']}/video", headers={"Range": "bytes=0-1023"})
+        check(f"video streams {j['title'][:30]}", r.status_code in (200, 206) and len(r.content) > 0, str(r.status_code))
+        get(f"/api/jobs/{j['id']}/thumbnail", name=f"thumbnail {j['title'][:30]}")
+
+    def act(job_id, action, expect=200, **kw):
+        body = {"action": action, **kw}
+        r = c.post(f"/api/jobs/{job_id}/action", json=body)
+        check(f"action {action} {json.dumps(kw)[:60]}", r.status_code == expect, f"{r.status_code} {r.text[:200]}")
+        return r
+
+    def status(job_id):
+        return con.execute("SELECT status,is_reserve,human_reviewed FROM jobs WHERE id=?", (job_id,)).fetchone()
+
+    jid = a["id"] if a["status"] == "pending_review" else b["id"]
+    if status(jid)["status"] == "approved":
+        act(jid, "unreserve")
+    # what the browser sends today (no human_confirmed) vs. with confirmation
+    r = c.post(f"/api/jobs/{jid}/action", json={"action": "approve", "note": ""})
+    check("approve WITHOUT human_confirmed (browser body)", r.status_code == 200, f"{r.status_code} {r.text[:160]}")
+    if status(jid)["status"] != "approved":
+        act(jid, "approve", human_confirmed=True)
+    check("approved after approve", status(jid)["status"] == "approved", str(dict(status(jid))))
+    act(jid, "publish_now")
+    row = con.execute("SELECT scheduled_at,source FROM schedule_entries WHERE job_id=? AND status='planned' "
+                      "ORDER BY scheduled_at LIMIT 1", (jid,)).fetchone()
+    check("publish_now creates an immediate schedule row", bool(row), str(dict(row) if row else None))
+    act(jid, "unreserve")
+    check("unreserve -> back to review", status(jid)["status"] == "pending_review", str(dict(status(jid))))
+    act(jid, "approve", human_confirmed=True)
+    act(jid, "reserve")
+    # metadata edit
+    r = c.patch(f"/api/jobs/{jid}", json={"title": "E2E edited title for the copy", "hashtags": "#a #b #c"})
+    check("PATCH job title/hashtags", r.status_code == 200, f"{r.status_code} {r.text[:160]}")
+    # revision + reject on the other video
+    other = b["id"] if jid == a["id"] else a["id"]
+    if status(other)["status"] == "approved":
+        act(other, "unreserve")
+    r = act(other, "revision", revision_type="hook", note="E2E: faster opening")
+    rev_id = r.json().get("id") if r.status_code == 200 else ""
+    check("revision creates a new row", bool(rev_id) and status(rev_id)["status"] == "revision_requested",
+          str(rev_id))
+    if rev_id:
+        act(rev_id, "reject", note="E2E reject")
+    # schedule + slots + settings
+    r = c.post("/api/schedule", json={"job_id": jid, "scheduled_at": "2030-01-01T20:00:00+03:00", "platforms": "youtube"})
+    check("POST /api/schedule", r.status_code == 200, f"{r.status_code} {r.text[:160]}")
+    sid = con.execute("SELECT id FROM schedule_entries WHERE job_id=? AND scheduled_at LIKE '2030-01-01%'", (jid,)).fetchone()
+    if sid:
+        r = c.delete(f"/api/schedule/{sid['id']}")
+        check("DELETE /api/schedule/{id}", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+    r = c.post("/api/slots", json={"weekday": 6, "local_time": "09:15", "platforms": "youtube"})
+    check("POST /api/slots", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+    r = c.delete("/api/slots/6/09:15")
+    check("DELETE /api/slots", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+    r = c.patch("/api/settings", json={"values": {"studio_auto_approve_after_hours": "12"}})
+    check("PATCH /api/settings", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+    failed = con.execute("SELECT id FROM jobs WHERE status='failed' ORDER BY updated_at DESC LIMIT 1").fetchone()
+    if failed:
+        r = c.post(f"/api/jobs/{failed['id']}/action", json={"action": "retry_publish"})
+        check("retry_publish on a failed job answers", r.status_code in (200, 409), f"{r.status_code} {r.text[:160]}")
+    shutil.rmtree(tmp, ignore_errors=True)
+    return report()
+
+
+def report() -> int:
+    bad = [r for r in RESULTS if not r[0]]
+    print(f"\n{len(RESULTS) - len(bad)}/{len(RESULTS)} passed")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
