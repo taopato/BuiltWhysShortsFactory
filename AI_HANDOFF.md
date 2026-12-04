@@ -62,6 +62,14 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 
 ## Kayıtlar (en yeni en üstte)
 
+### 2026-12-04 öğle — Claude (Claude Code)
+- Panel 'Konular' sayfası: sahip kendi ChatGPT/Claude sohbetinden konu yapıştırır (3 adımlı rehber + hazır istem).
+  `automation/owner_topics.py` ücretsiz ayrıştırır/puanlar (gerilim %45, YouTube talebi %35, çizilebilirlik %20),
+  Türkçe karşılık, ↑↓/atla/sil, canlı durum. Dosya: `<studio>/owner_topics.json`. Worker önce bu listeden üretir
+  (`v2/owner_topics.py`), sonra araştırma havuzundan. Senaryo yazımı yine tek Claude çağrısı (~0,015 $).
+- Panel ana sayfası no-cache ile sunuluyor (eski sayfa önbellekte kalıyordu). Uçtan uca: 67/67.
+- Override'a yeni mount: owner_topics.py, topics.js.
+
 ### 2026-12-04 sabah — Claude (Claude Code)
 - YAYIN BAŞLADI: asansör YouTube (Cl27XSUaNBk, herkese açık) + Facebook + Instagram. Günde en çok 3 yayın, slotlar 14:00 ve akşam.
 - Bulunan/düzeltilen yayın hataları: (1) publisher-worker eski originality/production_quality kullanıyordu -> override mount;
