@@ -62,6 +62,19 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 
 ## Kayıtlar (en yeni en üstte)
 
+### 2026-12-04 sabah — Claude (Claude Code)
+- YAYIN BAŞLADI: asansör YouTube (Cl27XSUaNBk, herkese açık) + Facebook + Instagram. Günde en çok 3 yayın, slotlar 14:00 ve akşam.
+- Bulunan/düzeltilen yayın hataları: (1) publisher-worker eski originality/production_quality kullanıyordu -> override mount;
+  (2) studio otomatik onayı 'studio_auto' etiketiyle hiç yayınlanmazdı -> 'quality_gate'; (3) drive-archive kısmen yayınlanmış
+  'failed' işi arşivleyip yollarını siliyordu -> yama + mount; (4) Instagram ProcessingFailedError: faststart + stereo AAC 128k
+  (voice_mix + stoktaki 10 dosya yeniden paketlendi); (5) ayarlar 101 değeriyle kaydedilemiyordu -> 100.
+- Panel uçtan uca: `automation/e2e_control_center.py` (DB kopyasında, ağsız konteyner) 60/60. Üretim kutusu ilk açılışta çiziliyor.
+- Ücretsiz viral tahmini (açılış/konu/tempo/süre, Türkçe nedenler) sıralamanın %30'u; Higgsfield ücretli çıktı, kullanılmıyor.
+- Panelde Claude API kredisi: tahmini kalan (5 $ - 1,06 $ eski pilotlar - kayıt) + gerçek 'kredi bitti' uyarısı (llm.py api_status).
+- Konu: gerilim eşiği 0,8; dişli/zımba durduruldu (sahip), stok: asansör yayında, emniyet kemeri onaylı, motor incelemede.
+  Havuzda çizilebilir konu yok -> yeni yüksek gerilimli aileler gerekli: hava yastığı/çarpışma, paraşüt, baraj, tren hattı.
+- Ücretli yol teşhisi: sarma yok; NHTSA kaynağı okunamadı -> istem iki okunabilir (Wikipedia) kaynak istiyor.
+
 ### 2026-12-04 gece — Claude (Claude Code)
 - Codex'ten yeni commit/sunucu değişikliği yoktu (codex.exe açık; aynı dosyalara aynı anda dokunmayın).
 - Yeni aileler canlıda: `gears` (gerçek kavrama geometrisi, oran, yön, 2 vitesli şanzıman) ve `stapler` (yan kesit + örs
