@@ -129,6 +129,25 @@ def main() -> int:
     if failed:
         r = c.post(f"/api/jobs/{failed['id']}/action", json={"action": "retry_publish"})
         check("retry_publish on a failed job answers", r.status_code in (200, 409), f"{r.status_code} {r.text[:160]}")
+    # owner topics page (works on a temporary studio dir so the live list is untouched)
+    import automation.owner_topics as ot
+    real_view, real_add, real_act = ot.view, ot.add, ot.act
+    tdir = tmp / "studio"
+    tdir.mkdir(exist_ok=True)
+    ot.view = lambda _d: real_view(tdir)
+    ot.add = lambda _d, text: real_add(tdir, text)
+    ot.act = lambda _d, tid, action: real_act(tdir, tid, action)
+    r = c.post("/api/studio/topics", json={"text": "What happens if a seatbelt fails in a crash? | Kazada kemer koparsa ne olur?"})
+    check("POST /api/studio/topics", r.status_code == 200 and r.json().get("added") == 1, f"{r.status_code} {r.text[:120]}")
+    r = c.get("/api/studio/topics")
+    ok = r.status_code == 200 and r.json()["queue"] and r.json()["queue"][0]["tr"].startswith("Kazada")
+    check("GET /api/studio/topics shows Turkish", ok, f"{r.status_code} {r.text[:120]}")
+    if ok:
+        tid = r.json()["queue"][0]["id"]
+        for action in ("up", "skip", "restore", "delete"):
+            r = c.post(f"/api/studio/topics/{tid}", json={"action": action})
+            check(f"topic action {action}", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
+    get("/assets/topics.js")
     shutil.rmtree(tmp, ignore_errors=True)
     return report()
 

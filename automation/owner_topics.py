@@ -1,0 +1,216 @@
+"""Owner-supplied topics: the owner pastes ideas he got from his own Claude/Codex chats; the factory scores them for
+free (no model call) and produces them first. Shared file: <studio>/owner_topics.json (studio side: v2/owner_topics.py).
+
+Score (0-100, all measured or rule-based, no API):
+  stakes   danger/tension words in the question (crash, fall, explode, "what happens if" ...)
+  demand   best YouTube research signal among measured Shorts whose titles share >= 2 words with the topic
+  drawable a visual family we can draw (owner-paused families never count)
+  score = 0.45 stakes + 0.35 demand + 0.20 drawable; the owner's manual order (up/down/top) always wins.
+"""
+from __future__ import annotations
+
+import json
+import re
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+FAMILY_KEYWORDS = {  # what we can draw today (paused by owner: locks, measuring, gears, stapler)
+    "elevator": ("elevator", "lift cable", "lift shaft", "elevator cable"),
+    "seatbelt": ("seatbelt", "seat belt", "pretensioner", "belt lock"),
+    "engine": ("engine", "piston", "spark plug", "combustion", "cylinder", "four-stroke", "4-stroke"),
+    "plumbing": ("drain", "u-bend", "p-trap", "sewer gas", "sink trap"),
+    "pressure_shape": ("airplane window", "aircraft window", "plane window", "fuselage", "cabin pressure",
+                       "porthole", "metal fatigue", "pressure tank", "pressure vessel"),
+}
+FAMILY_TR = {"elevator": "asansör", "seatbelt": "emniyet kemeri", "engine": "motor", "plumbing": "tesisat",
+             "pressure_shape": "basınç ve şekil"}
+STAKES = [(r"what happens (if|when)", 0.25), (r"\b(die|dies|death|deadly|fatal|kill|kills)\b", 0.2),
+          (r"\bcrash(es)?\b|\bcollision\b|\bimpact\b", 0.2), (r"\bfall(s|ing)?\b|\bplunge", 0.15),
+          (r"\bsnap(s|ped)?\b|\bbreak(s)?\b|\bfail(s|ure)?\b|\bcollapse", 0.15),
+          (r"\bexplo(de|des|sion)\b|\bfire\b|\bburn|\bblast", 0.15), (r"\belectrocut|\blightning\b|\bvolt", 0.15),
+          (r"\bdrown|\bsink(s|ing)?\b|\bflood", 0.15), (r"\bsurviv|\bsave(s)? (your|lives)|\bemergency\b", 0.15),
+          (r"\btrapped\b|\bstuck\b|\bdanger", 0.1), (r"\bin a split second\b|\bmilliseconds?\b", 0.1)]
+STATE_TR = {
+    "pending": "Sırada", "needs_family": "Yeni çizim türü gerekli", "producing": "Video hazırlanıyor",
+    "ready_for_review": "Videosu hazır · panelde onay bekliyor", "approved": "Onaylandı · yayın sırasında",
+    "published": "Yayınlandı", "rejected_by_owner": "Reddettiniz", "rejected_auto": "Kalite kontrolünde elendi",
+    "failed": "Üretilemedi", "waiting_budget": "Claude bütçesi bekleniyor", "skipped": "Atlandı",
+}
+PROMPT_TR = ("BuiltWhys adlı İngilizce YouTube Shorts kanalı için 20 konu öner. Kanal, gündelik nesnelerin ve "
+             "sistemlerin içindeki gizli mühendisliği KORKU ve GERİLİM anıyla anlatıyor. Örnekler: \"What happens if "
+             "the elevator cable snaps?\", \"How does a seatbelt hold you in a crash?\". Her konu gerçek bir tehlike "
+             "veya şaşkınlık anı içersin ve mekanizması çizimle gösterilebilsin. Sadece JSON döndür: "
+             "{\"topics\":[{\"topic_en\":\"...\",\"topic_tr\":\"...\",\"hook\":\"ilk cümle, İngilizce, en çok 10 kelime\","
+             "\"why\":\"neden izlenir, Türkçe, tek cümle\"}]}")
+
+
+def _path(studio_dir: Path) -> Path:
+    return studio_dir / "owner_topics.json"
+
+
+def load(studio_dir: Path) -> dict[str, Any]:
+    try:
+        return json.loads(_path(studio_dir).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"topics": []}
+
+
+def save(studio_dir: Path, data: dict[str, Any]) -> None:
+    p = _path(studio_dir)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(p)
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9 ]", "", s.lower()).strip()
+
+
+def _words(s: str) -> set[str]:
+    stop = {"why", "how", "what", "does", "the", "a", "an", "do", "is", "are", "if", "you", "your", "when", "in", "of",
+            "to", "and", "it", "its", "on", "for", "with", "this", "that"}
+    return {w.rstrip("s") for w in re.findall(r"[a-z]{3,}", s.lower())} - stop
+
+
+def parse(text: str) -> list[dict[str, str]]:
+    """Accepts the JSON the suggested prompt returns, a JSON list, or plain lines 'English | Türkçe'."""
+    text = (text or "").strip()
+    items: list[dict[str, str]] = []
+    m = re.search(r"[\[{].*[\]}]", text, re.S)
+    if m:
+        try:
+            data = json.loads(m.group(0))
+            rows = data.get("topics", data) if isinstance(data, dict) else data
+            for r in rows if isinstance(rows, list) else []:
+                if isinstance(r, str):
+                    items.append({"en": r})
+                elif isinstance(r, dict):
+                    en = r.get("topic_en") or r.get("topic") or r.get("title") or r.get("question") or r.get("en") or ""
+                    tr = r.get("topic_tr") or r.get("tr") or r.get("turkce") or r.get("turkish") or ""
+                    items.append({"en": str(en), "tr": str(tr), "hook": str(r.get("hook", "")),
+                                  "why": str(r.get("why") or r.get("neden") or "")})
+            if items:
+                return [i for i in items if i["en"].strip()]
+        except ValueError:
+            pass
+    for line in text.splitlines():
+        line = re.sub(r"^\s*(\d+[\.\)]|[-*•])\s*", "", line).strip()
+        if len(line) < 8:
+            continue
+        en, tr = line, ""
+        for sep in (" | ", " — ", " – ", "\t"):
+            if sep in line:
+                en, tr = [x.strip() for x in line.split(sep, 1)]
+                break
+        items.append({"en": en, "tr": tr})
+    return items
+
+
+def score_item(item: dict[str, Any], research: dict[str, Any], paused: set[str]) -> dict[str, Any]:
+    q = (item.get("en", "") + " " + item.get("hook", "")).lower()
+    stakes = min(1.0, 0.2 + sum(w for pat, w in STAKES if re.search(pat, q)))
+    family = next((f for f, kws in FAMILY_KEYWORDS.items() if f not in paused and any(k in q for k in kws)), "")
+    tw = _words(item.get("en", ""))
+    vids = research.get("videos", [])
+    top = max([v.get("signal", 0) for v in vids] or [1])
+    best = None
+    for v in vids:
+        if len(tw & _words(v.get("title", ""))) >= 2 and (best is None or v["signal"] > best["signal"]):
+            best = v
+    demand = round(100 * best["signal"] / top) if best else 50
+    score = round(0.45 * stakes * 100 + 0.35 * demand + 0.20 * (100 if family else 0))
+    reasons = [f"gerilim {round(stakes * 100)}", f"talep {demand}" + ("" if best else " (veri yok)"),
+               (f"çizim türü: {FAMILY_TR[family]}" if family else "çizebildiğimiz bir tür yok")]
+    return {"stakes": round(stakes, 2), "demand": demand, "family": family, "score": score, "reasons": reasons,
+            "evidence": ({"title": best["title"][:90], "views_per_day": best["views_per_day"], "url": best.get("url", "")}
+                         if best else None)}
+
+
+def _paused(studio_dir: Path) -> set[str]:
+    out = set()
+    try:
+        for line in (studio_dir / "topic_feedback.jsonl").read_text(encoding="utf-8").splitlines():
+            r = json.loads(line)
+            if r.get("whole_family") and r.get("family"):
+                out.add(r["family"])
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+def add(studio_dir: Path, text: str) -> dict[str, int]:
+    data = load(studio_dir)
+    have = {_norm(t["en"]) for t in data["topics"]}
+    research = {}
+    try:
+        research = json.loads((studio_dir / "research" / "latest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    paused = _paused(studio_dir)
+    added = dup = 0
+    for it in parse(text):
+        if _norm(it["en"]) in have:
+            dup += 1
+            continue
+        s = score_item(it, research, paused)
+        data["topics"].append({"id": uuid.uuid4().hex[:8], "en": it["en"].strip()[:200], "tr": it.get("tr", "").strip()[:200],
+                               "hook": it.get("hook", "")[:120], "why": it.get("why", "")[:200], **s,
+                               "state": "pending" if s["family"] else "needs_family", "manual_rank": None,
+                               "added_at": time.time(), "job": ""})
+        have.add(_norm(it["en"]))
+        added += 1
+    save(studio_dir, data)
+    return {"added": added, "duplicates": dup}
+
+
+def act(studio_dir: Path, tid: str, action: str) -> dict[str, Any]:
+    data = load(studio_dir)
+    queue = ordered(data["topics"])
+    t = next((x for x in data["topics"] if x["id"] == tid), None)
+    if not t:
+        raise KeyError(tid)
+    if action == "delete":
+        data["topics"] = [x for x in data["topics"] if x["id"] != tid]
+    elif action == "skip":
+        t["state"] = "skipped"
+    elif action == "restore":
+        t["state"] = "pending" if t.get("family") else "needs_family"
+    elif action in ("up", "down", "top"):
+        active = [x for x in queue if x["state"] in ("pending", "needs_family")]
+        ids = [x["id"] for x in active]
+        if tid in ids:
+            i = ids.index(tid)
+            j = 0 if action == "top" else max(0, i - 1) if action == "up" else min(len(ids) - 1, i + 1)
+            ids.insert(j, ids.pop(i))
+            for rank, x_id in enumerate(ids):
+                next(x for x in data["topics"] if x["id"] == x_id)["manual_rank"] = rank
+    save(studio_dir, data)
+    return {"ok": True}
+
+
+def ordered(topics: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def key(t):
+        mr = t.get("manual_rank")
+        return (0 if t.get("family") else 1, mr if mr is not None else 10_000, -t.get("score", 0), t.get("added_at", 0))
+    return sorted(topics, key=key)
+
+
+def view(studio_dir: Path) -> dict[str, Any]:
+    data = load(studio_dir)
+    out_q, done = [], []
+    for t in ordered(data["topics"]):
+        state = t["state"]
+        if t.get("job"):
+            try:
+                st = json.loads((studio_dir / "jobs" / t["job"] / "status.json").read_text(encoding="utf-8"))
+                state = st.get("state", state) if state not in ("skipped",) else state
+            except (OSError, ValueError):
+                pass
+        row = {**t, "state": state, "state_tr": STATE_TR.get(state, state),
+               "family_tr": FAMILY_TR.get(t.get("family", ""), "")}
+        (out_q if state in ("pending", "needs_family", "producing", "waiting_budget") else done).append(row)
+    current = next((r for r in out_q if r["state"] == "producing"), None) or \
+        next((r for r in out_q if r["state"] == "pending"), None)
+    return {"current": current, "queue": out_q, "done": done, "prompt": PROMPT_TR}

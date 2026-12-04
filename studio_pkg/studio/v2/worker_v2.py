@@ -98,17 +98,25 @@ def main():
             elif not PAID:
                 beat("idle", reason="no unused local templates (paid topic engine is off)")
             else:
-                t = topic_pool.choose()
+                import owner_topics
+                mine = owner_topics.choose()  # the owner's pasted topics always go before the research pool
+                t = ({"topic": mine["en"], "family": mine["family"], "hook": mine.get("hook", ""),
+                      "angle": mine.get("why", ""), "score": mine.get("score", 70), "demand": mine.get("demand", 50),
+                      "stakes": mine.get("stakes", 0.8), "evidence": [], "owner_id": mine["id"]}
+                     if mine else topic_pool.choose())
                 if not t:
                     beat("idle", reason="no drawable topic above the score floor; see wishlist")
                 else:
                     slug = re.sub(r"[^a-z0-9]+", "-", t["topic"].lower()).strip("-")[:40]
                     jid = t.get("job") or f"pool-{datetime.datetime.utcnow():%m%d}-{slug}"
-                    topic_pool.mark(t["topic"], "producing", jid)
+                    mark = ((lambda s, j: owner_topics.mark(t["owner_id"], s, j)) if t.get("owner_id")
+                            else (lambda s, j: topic_pool.mark(t["topic"], s, j)))
+                    mark("producing", jid)
                     beat("producing", topic=t["topic"], job=jid, score=t["score"])
                     hint = (f"{t['topic']}\nUse visual family: {t['family']}. Hook idea: {t.get('hook', '')}. "
                             f"Why viewers click: {t.get('angle', '')}")
                     env = dict(os.environ, BW_POOL_META=json.dumps({"topic_score": t["score"], "demand": t["demand"],
+                                                                     "stakes": t.get("stakes", 0.8),
                                                                      "evidence": t.get("evidence", [])[:2]}))
                     subprocess.run([sys.executable, os.path.join(V2, "pipeline_v2.py"), "--topic", hint,
                                     "--allow-paid-api", "--job", jid], env=env)
@@ -116,7 +124,7 @@ def main():
                     st = status.get("state", "failed")
                     if st == "waiting_budget" and "video cap" in str(status.get("reason", "")):
                         st = "failed"  # this topic alone is too expensive: move on instead of blocking the queue
-                    topic_pool.mark(t["topic"], "pending" if st == "waiting_budget" else st, jid)
+                    mark("pending" if st == "waiting_budget" else st, jid)
                     if st != "waiting_budget":
                         continue
         except llm.BudgetStop as e:

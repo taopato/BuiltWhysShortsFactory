@@ -837,3 +837,36 @@ def studio_progress() -> dict[str, Any]:
     from automation.studio_progress import api_budget
     api_info = api_budget(ROOT / "storage" / "studio", prepaid, before, 4.0)
     return studio_snapshot(ROOT / "storage" / "studio", stock=stock, api=api_info)
+
+
+# ---- owner topics: pasted from the owner's own Claude/Codex chats, scored for free --------------------------------
+try:
+    from automation import owner_topics as _owner_topics
+except ImportError:
+    import owner_topics as _owner_topics
+
+
+@app.get("/api/studio/topics", dependencies=[Depends(authenticate)])
+def owner_topics_view() -> dict[str, Any]:
+    return _owner_topics.view(ROOT / "storage" / "studio")
+
+
+@app.post("/api/studio/topics", dependencies=[Depends(authenticate)])
+async def owner_topics_add(request: Request) -> dict[str, Any]:
+    body = await request.json()
+    text = str((body or {}).get("text", ""))[:20000]
+    if not text.strip():
+        raise HTTPException(status_code=400, detail="Boş metin")
+    return _owner_topics.add(ROOT / "storage" / "studio", text)
+
+
+@app.post("/api/studio/topics/{topic_id}", dependencies=[Depends(authenticate)])
+async def owner_topics_action(topic_id: str, request: Request) -> dict[str, Any]:
+    body = await request.json()
+    action = str((body or {}).get("action", ""))
+    if action not in {"up", "down", "top", "skip", "restore", "delete"}:
+        raise HTTPException(status_code=400, detail="unsupported action")
+    try:
+        return _owner_topics.act(ROOT / "storage" / "studio", topic_id, action)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="topic not found") from exc
