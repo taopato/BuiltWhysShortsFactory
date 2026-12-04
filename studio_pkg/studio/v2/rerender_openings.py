@@ -17,16 +17,23 @@ DERIVED = ["preflight", "render", "video_sfx.mp4", "final.mp4", "render_progress
            "auto_qa.json", "viral.json", "ingest_rejected.json", "thumbnail.jpg"]
 
 
-def repair(name):
+def repair(name, shots=False):
+    """shots=True (--shots): also re-render when only the shot variety is missing (custom_families.vary_shots)."""
     job = Path(JOBS, name)
     sb = json.loads((job / "storyboard.json").read_text(encoding="utf-8"))
     if not custom_families.files_for(sb.get("family")):
         return "skip: not an owner drawing"
-    if not custom_families.own_opening(sb):
-        return "skip: already opens on its own scene"
+    opened = custom_families.own_opening(sb)
+    varied = custom_families.vary_shots(sb)
     main = sb["chapters"][0]["beat"]["mode"]
-    if main in HOOK_ALIAS:
+    if not (opened or (shots and varied)):
+        return "skip: already opens on its own scene" + (" with varied shots" if shots else "")
+    if not shots and main in HOOK_ALIAS:
         return f"skip: {main} is the shared opening scene itself"
+    # the ingest side refreshes the row when the new marker appears at the end; drop the old pair so it neither
+    # refreshes mid-render nor thinks this job is already done
+    for m in ("rerender_openings.json", "rerender_refreshed.json"):
+        (job / m).unlink(missing_ok=True)
     prev = json.loads((job / "status.json").read_text(encoding="utf-8"))
     (job / "storyboard.json").write_text(json.dumps(sb, indent=2), encoding="utf-8")
     for d in DERIVED:
@@ -46,8 +53,9 @@ def repair(name):
 
 
 if __name__ == "__main__":
-    for n in sys.argv[1:]:
+    shots = "--shots" in sys.argv
+    for n in [a for a in sys.argv[1:] if a != "--shots"]:
         try:
-            print(n, "->", repair(n), flush=True)
+            print(n, "->", repair(n, shots), flush=True)
         except Exception as exc:  # one broken job must not stop the rest
             print(n, "-> error:", exc, flush=True)

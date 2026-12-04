@@ -250,10 +250,12 @@ _FOCUS = {}
 def _focus(mod, dr, mode, ev):
     """Where the drawing moves around its key moment, in 1080x1920 units: (cx, cy, zoom). Found by diffing three
     frames drawn off-screen, so it works for any owner drawing without knowing its layout."""
+    out = (540, 960, 1.45)
+    if dr.img.size[0] < 200:  # beats.py probes event times on an 8x8 image: nothing to measure there
+        return out
     key = (id(mod), mode, round(ev, 2))
     if key in _FOCUS:
         return _FOCUS[key]
-    out = (540, 960, 1.45)
     try:
         from PIL import Image, ImageChops
         size = dr.img.size
@@ -280,33 +282,74 @@ def _focus(mod, dr, mode, ev):
     return out
 
 
+ZONE = (430, 1470)  # logical y of the drawing zone: below the chapter title, above the subtitles (bp.Story.overlay)
+_MASKS = {}
+
+
+def _zone_mask(w, h, feather):
+    key = (w, h, feather)
+    if key not in _MASKS:
+        from PIL import Image
+        col = Image.new("L", (1, h), 255)
+        for y in range(feather):
+            v = int(255 * y / feather)
+            col.putpixel((0, y), v)
+            col.putpixel((0, h - 1 - y), v)
+        _MASKS[key] = col.resize((w, h))
+    return _MASKS[key]
+
+
+def _inset(dr, draw, z, fx, fy):
+    """Draw the scene off-screen and paste a z-times close-up around (fx, fy) into the drawing zone only, so a
+    close-up never runs under the title or the subtitles. Returns the drawing's own result dict."""
+    from PIL import Image
+    img = dr.img
+    ss = img.size[0] / 1080.0
+    tmp = img.copy()
+    res = draw(dr.__class__(tmp))
+    if img.size[0] < 200:  # event-time probe (8x8 image): only the result matters
+        return res
+    y0, y1 = ZONE
+    zh = y1 - y0
+    cw, ch = 1080 / z, zh / z
+    cx = min(max(fx, cw / 2), 1080 - cw / 2)
+    cy = min(max(fy, y0 + ch / 2), y1 - ch / 2)
+    box = tuple(int(v * ss) for v in (cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2))
+    size = (img.size[0], int(zh * ss))
+    img.paste(tmp.crop(box).resize(size, Image.BILINEAR), (0, int(y0 * ss)), _zone_mask(*size, int(36 * ss)))
+    return res
+
+
 def _beat(mod, seg):
     def fn(dr, lt, b, c):
         mode = b.get("mode", "hook")
         ev = c.ev(b)
         shot = b.get("shot", "wide")
         td = ev + (lt - ev) * SLOW if shot == "slow" else lt
-        res = mod.draw(dr, mode, td, ev) or {}
-        if not isinstance(res, dict):
-            res = {}
-        if shot == "slow":  # event times the drawing reports are on its own clock: put them back on the video's
-            for k in ("impacts", "whoosh", "clicks"):
-                if isinstance(res.get(k), list):
-                    res[k] = [ev + (x - ev) / SLOW for x in res[k] if isinstance(x, (int, float))]
-        cam = res.get("cam")
         k = seg(lt, 0, c.dur)
         if shot in ("close", "slow", "pan"):
             fx, fy, z = _focus(mod, dr, mode, ev)
-            if shot == "close":
-                cam = (z * (1.0 + 0.06 * k), fx, fy)
+            if shot == "close":  # close-up on the moving part, slowly pushing in
+                zz = z * (1.0 + 0.06 * k)
             elif shot == "slow":  # start wide, close in on the moment as it happens in slow motion
                 kz = seg(lt, max(0.0, ev - 0.6), ev + 0.8)
-                cam = (1.08 + (z - 1.08) * kz, 540 + (fx - 540) * kz, 960 + (fy - 960) * kz)
+                zz, fx, fy = 1.0 + (z - 1.0) * kz, 540 + (fx - 540) * kz, 950 + (fy - 950) * kz
             else:  # pan across the moving part at a medium zoom
-                zp = max(1.3, z * 0.85)
-                cam = (zp, fx - 150 + 300 * k, fy + 60 - 120 * k)
-        elif not (isinstance(cam, (tuple, list)) and len(cam) == 3):
-            cam = (1.0 + 0.05 * k, 540, 960)  # slow push: never a static frame
+                zz = max(1.3, z * 0.85)
+                fx, fy = fx - 140 + 280 * k, fy + 50 - 100 * k
+            res = _inset(dr, lambda d2: mod.draw(d2, mode, td, ev), zz, fx, fy) or {}
+            cam = (1.0 + 0.02 * k, 540, 960)
+        else:
+            res = mod.draw(dr, mode, td, ev) or {}
+            cam = res.get("cam") if isinstance(res, dict) else None
+            if not (isinstance(cam, (tuple, list)) and len(cam) == 3):
+                cam = (1.0 + 0.05 * k, 540, 960)  # slow push: never a static frame
+        if not isinstance(res, dict):
+            res = {}
+        if shot == "slow":  # event times the drawing reports are on its own clock: put them back on the video's
+            for key in ("impacts", "whoosh", "clicks"):
+                if isinstance(res.get(key), list):
+                    res[key] = [ev + (x - ev) / SLOW for x in res[key] if isinstance(x, (int, float))]
         res["cam"] = cam
         return res
     return fn
