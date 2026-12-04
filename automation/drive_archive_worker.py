@@ -244,11 +244,16 @@ def archive(store: ControlCenterStore, job: dict[str, Any]) -> None:
 
 
 def process_once(store: ControlCenterStore) -> bool:
+    # A 'failed' job that already went out on some platform (e.g. YouTube ok, Instagram failed) or that has a retry
+    # planned is NOT finished: archiving it cleared its local paths and made the retry impossible (2026-12-04).
     ensure_table(store)
     row = store.connection.execute(
         """SELECT j.* FROM jobs j LEFT JOIN drive_archives d ON d.job_id=j.id
            WHERE j.status IN ('published','rejected','failed')
              AND (d.status IS NULL OR d.status='failed')
+             AND NOT (j.status='failed' AND (
+                 EXISTS (SELECT 1 FROM publications p WHERE p.job_id=j.id AND p.status='published')
+                 OR EXISTS (SELECT 1 FROM schedule_entries s WHERE s.job_id=j.id AND s.status='planned')))
            ORDER BY CASE j.status WHEN 'rejected' THEN 0 WHEN 'failed' THEN 1 ELSE 2 END,
                     j.updated_at LIMIT 1"""
     ).fetchone()
@@ -257,6 +262,9 @@ def process_once(store: ControlCenterStore) -> bool:
             """SELECT j.* FROM jobs j JOIN drive_archives d ON d.job_id=j.id
                WHERE j.status IN ('rejected','failed')
                  AND d.status IN ('archived','skipped_no_media')
+                 AND NOT (j.status='failed' AND (
+                     EXISTS (SELECT 1 FROM publications p WHERE p.job_id=j.id AND p.status='published')
+                     OR EXISTS (SELECT 1 FROM schedule_entries s WHERE s.job_id=j.id AND s.status='planned')))
                  AND (j.video_path<>'' OR j.manifest_path<>'' OR j.thumbnail_path<>''
                       OR j.metadata_path<>'' OR j.pilot_dir<>'')
                ORDER BY j.updated_at LIMIT 1"""
