@@ -31,7 +31,13 @@ STAKES = [(r"what happens (if|when)", 0.25), (r"\b(die|dies|death|deadly|fatal|k
           (r"\bsnap(s|ped)?\b|\bbreak(s)?\b|\bfail(s|ure)?\b|\bcollapse", 0.15),
           (r"\bexplo(de|des|sion)\b|\bfire\b|\bburn|\bblast", 0.15), (r"\belectrocut|\blightning\b|\bvolt", 0.15),
           (r"\bdrown|\bsink(s|ing)?\b|\bflood", 0.15), (r"\bsurviv|\bsave(s)? (your|lives)|\bemergency\b", 0.15),
-          (r"\btrapped\b|\bstuck\b|\bdanger", 0.1), (r"\bin a split second\b|\bmilliseconds?\b", 0.1)]
+          (r"\btrapped\b|\bstuck\b|\bdanger", 0.1), (r"\bin a split second\b|\bmilliseconds?\b", 0.1),
+          # safety systems that stand between you and an injury (owner's topics, 2026-12-04)
+          (r"\bairbag|\bseat ?belt|\bbrake|\bguardrail|\brun-?flat|\bblow-?out|\bhood\b", 0.25),
+          (r"\bskin\b|\bfinger|\bblade|\bsaw\b|\bcrush|\bjam\b|\bunder it\b", 0.25),
+          (r"\bgas\b|\bsmoke\b|\bsprinkler|\boxygen|\bearthquake|\bshut ?off|\bsewage", 0.25),
+          (r"\bpressure\b|\brelie(f|ve)|\bboil|\bheater\b|\boverheat|\bshuts? itself", 0.2),
+          (r"\bcurrent\b|\bshock\b|\boutlet\b|\bmicrowave", 0.2), (r"\bsafety\b|\bstops?\b", 0.1)]
 STATE_TR = {
     "pending": "Sırada", "needs_family": "Yeni çizim türü gerekli", "producing": "Video hazırlanıyor",
     "ready_for_review": "Videosu hazır · panelde onay bekliyor", "approved": "Onaylandı · yayın sırasında",
@@ -109,7 +115,7 @@ def parse(text: str) -> list[dict[str, str]]:
 
 
 def score_item(item: dict[str, Any], research: dict[str, Any], paused: set[str]) -> dict[str, Any]:
-    q = (item.get("en", "") + " " + item.get("hook", "")).lower()
+    q = (item.get("en", "") + " " + item.get("hook", "") + " " + item.get("why", "")).lower()
     stakes = min(1.0, 0.2 + sum(w for pat, w in STAKES if re.search(pat, q)))
     family = next((f for f, kws in FAMILY_KEYWORDS.items() if f not in paused and any(k in q for k in kws)), "")
     tw = _words(item.get("en", ""))
@@ -138,6 +144,23 @@ def _paused(studio_dir: Path) -> set[str]:
     except (OSError, ValueError):
         pass
     return out
+
+
+def rescore(studio_dir: Path) -> int:
+    """Re-score every stored topic with the current rules (keeps state, order and job)."""
+    data = load(studio_dir)
+    try:
+        research = json.loads((studio_dir / "research" / "latest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        research = {}
+    paused = _paused(studio_dir)
+    for t in data["topics"]:
+        s = score_item(t, research, paused)
+        t.update(s)
+        if t["state"] in ("pending", "needs_family"):
+            t["state"] = "pending" if s["family"] else "needs_family"
+    save(studio_dir, data)
+    return len(data["topics"])
 
 
 def add(studio_dir: Path, text: str) -> dict[str, int]:

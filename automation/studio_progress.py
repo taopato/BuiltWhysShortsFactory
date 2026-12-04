@@ -145,8 +145,18 @@ def snapshot(studio_dir: Path, now: float | None = None, stock: dict[str, int] |
         headline = "Gönderdiğiniz revizyon hazırlanıyor."
     else:
         headline = "Şu an beklemede. " + plain_reason(hb.get("reason", ""))
-    next_topics = [{"topic": t["topic"], "family": FAMILY_TR.get(t["family"], t["family"])}
-                   for t in pool.get("topics", []) if t.get("state") == "pending"][:3]
+    mine = (_read(studio_dir / "owner_topics.json", {}) or {}).get("topics", [])
+    mine_ready = [t for t in mine if t.get("state") == "pending"]
+    mine_wait = [t for t in mine if t.get("state") == "needs_family"]
+    if mine and not active and hb.get("state") != "revising":
+        headline = (f"Sizin {len(mine)} konunuzdan {len(mine_ready)} tanesi üretime hazır, {len(mine_wait)} tanesi yeni "
+                    "çizim türü bekliyor. " + ("Bir sonraki turda ilk hazır konunuz üretilecek." if mine_ready else
+                    "Bu konular için yeni çizim türleri ekleniyor (Konular sayfasında sırası görünür)."))
+    next_topics = [{"topic": (t.get("tr") or t["en"]), "family": FAMILY_TR.get(t.get("family", ""), "yeni tür gerekli")}
+                   for t in sorted(mine_ready, key=lambda t: (t.get("manual_rank") if t.get("manual_rank") is not None
+                                                              else 10_000, -t.get("score", 0)))][:3]
+    next_topics += [{"topic": t["topic"], "family": FAMILY_TR.get(t["family"], t["family"])}
+                    for t in pool.get("topics", []) if t.get("state") == "pending"][:3 - len(next_topics)]
     return {
         "headline": headline, "next_topics": next_topics, "stock": stock or {}, "api": api or {},
         "pool": pool_view,
