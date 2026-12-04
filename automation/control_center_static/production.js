@@ -2,17 +2,17 @@
 (() => {
   const style = document.createElement('style');
   style.textContent = `
-  .sp-job{border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:14px 16px;margin:10px 0;background:rgba(255,255,255,.02)}
+  .sp-job{border:1px solid rgba(var(--fg-rgb),.08);border-radius:14px;padding:14px 16px;margin:10px 0;background:rgba(var(--fg-rgb),.02)}
   .sp-head{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
   .sp-head strong{font-size:1.05rem}
   .sp-kind{font-size:.75rem;padding:2px 8px;border-radius:99px;background:rgba(255,197,61,.15);color:#ffc53d;margin-left:8px}
   .sp-pct{font-size:1.6rem;font-weight:800}
   .sp-eta{opacity:.75;font-size:.85rem}
-  .sp-bar{height:10px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;margin:8px 0 12px}
+  .sp-bar{height:10px;border-radius:99px;background:rgba(var(--fg-rgb),.08);overflow:hidden;margin:8px 0 12px}
   .sp-bar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#ffc53d,#50e196);transition:width .8s}
   .sp-steps{display:grid;gap:6px}
   .sp-step{display:grid;grid-template-columns:22px 1fr 90px 56px;gap:8px;align-items:center;font-size:.88rem}
-  .sp-step .mini{height:6px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
+  .sp-step .mini{height:6px;border-radius:99px;background:rgba(var(--fg-rgb),.07);overflow:hidden}
   .sp-step .mini>i{display:block;height:100%;background:#ffc53d}
   .sp-step.done{opacity:.75}
   .sp-step.done .mini>i{background:#50e196}
@@ -23,7 +23,7 @@
   @keyframes sp-blink{50%{opacity:.3}}
   .sp-sub{margin-top:14px;font-size:.85rem}
   .sp-sub h4{margin:0 0 6px;font-size:.8rem;letter-spacing:.06em;opacity:.7;text-transform:uppercase}
-  .sp-row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+  .sp-row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid rgba(var(--fg-rgb),.05)}
   .sp-ok{color:#50e196}
   .sp-bad{color:#ff5c5c}
   .sp-wait{color:#ffc53d}
@@ -35,7 +35,7 @@
   .sp-bar-stock>i{background:linear-gradient(90deg,#5aa9ff,#50e196)}
   .sp-next ol{margin:6px 0 0 18px;padding:0}
   .sp-next li{margin:3px 0}
-  .sp-details{margin-top:8px;border-top:1px solid rgba(255,255,255,.06);padding-top:8px}
+  .sp-details{margin-top:8px;border-top:1px solid rgba(var(--fg-rgb),.06);padding-top:8px}
   .sp-details>summary{cursor:pointer;opacity:.8;font-size:.9rem}`;
   document.head.appendChild(style);
 

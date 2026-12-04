@@ -4,19 +4,19 @@
   if (typeof tr === 'object') tr.topics = 'Konular';
   const style = document.createElement('style');
   style.textContent = `
-  .tp-card{border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:16px 18px;margin:0 0 16px;background:rgba(255,255,255,.02)}
+  .tp-card{border:1px solid rgba(var(--fg-rgb),.08);border-radius:16px;padding:16px 18px;margin:0 0 16px;background:rgba(var(--fg-rgb),.02)}
   .tp-card h2{margin:0 0 10px;font-size:1.05rem}
   .tp-now{border-color:rgba(255,197,61,.45);background:rgba(255,197,61,.06)}
   .tp-now .en{font-size:1.15rem;font-weight:700}
   .tp-tr{opacity:.8;margin-top:2px}
   .tp-meta{font-size:.82rem;opacity:.75;margin-top:6px}
-  .tp-area{width:100%;min-height:130px;border-radius:12px;padding:10px;background:rgba(0,0,0,.25);color:inherit;border:1px solid rgba(255,255,255,.12);font:inherit}
-  .tp-row{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+  .tp-area{width:100%;min-height:130px;border-radius:12px;padding:10px;background:rgba(0,0,0,.25);color:inherit;border:1px solid rgba(var(--fg-rgb),.12);font:inherit}
+  .tp-row{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid rgba(var(--fg-rgb),.06)}
   .tp-rank{font-weight:800;font-size:1.1rem;opacity:.8;text-align:center}
-  .tp-btns button{margin-left:4px;padding:4px 9px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:transparent;color:inherit;cursor:pointer}
-  .tp-chip{display:inline-block;font-size:.75rem;padding:2px 8px;border-radius:99px;margin-right:6px;background:rgba(255,255,255,.08)}
+  .tp-btns button{margin-left:4px;padding:4px 9px;border-radius:8px;border:1px solid rgba(var(--fg-rgb),.15);background:transparent;color:inherit;cursor:pointer}
+  .tp-chip{display:inline-block;font-size:.75rem;padding:2px 8px;border-radius:99px;margin-right:6px;background:rgba(var(--fg-rgb),.08)}
   .tp-ok{color:#50e196}.tp-bad{color:#ff5c5c}.tp-wait{color:#ffc53d}
-  .tp-step{padding:10px 0;border-top:1px dashed rgba(255,255,255,.08)}
+  .tp-step{padding:10px 0;border-top:1px dashed rgba(var(--fg-rgb),.08)}
   .tp-step:first-of-type{border-top:0}
   .tp-step a{color:#5aa9ff}
   .tp-prompt{white-space:pre-wrap;font-size:.82rem;background:rgba(0,0,0,.25);padding:10px;border-radius:10px;margin-top:8px}`;

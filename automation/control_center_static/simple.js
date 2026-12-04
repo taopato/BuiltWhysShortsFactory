@@ -8,24 +8,24 @@
   .sh-status{font-size:1.1rem;line-height:1.5;margin:0 0 18px;opacity:.92}
   .sh-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-bottom:18px}
   .sh-big{display:flex;flex-direction:column;gap:6px;text-align:left;padding:20px;border-radius:18px;cursor:pointer;
-    border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:inherit;font:inherit}
+    border:1px solid rgba(var(--fg-rgb),.12);background:rgba(var(--fg-rgb),.04);color:inherit;font:inherit}
   .sh-big:hover{background:rgba(255,197,61,.08);border-color:rgba(255,197,61,.5)}
   .sh-big .ic{font-size:2rem}.sh-big .t{font-size:1.15rem;font-weight:800}.sh-big .d{opacity:.75;font-size:.92rem}
   .sh-badge{display:inline-block;background:#ffc53d;color:#111;border-radius:99px;padding:1px 9px;font-weight:800;margin-left:6px}
   .sh-line{opacity:.75;font-size:.9rem;margin:6px 0}
-  .sh-back{margin:0 0 14px;padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.15);background:transparent;color:inherit;cursor:pointer;font-size:1rem}
-  .sh-card{border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:14px;margin:0 0 16px;background:rgba(255,255,255,.03);
+  .sh-back{margin:0 0 14px;padding:8px 14px;border-radius:10px;border:1px solid rgba(var(--fg-rgb),.15);background:transparent;color:inherit;cursor:pointer;font-size:1rem}
+  .sh-card{border:1px solid rgba(var(--fg-rgb),.1);border-radius:18px;padding:14px;margin:0 0 16px;background:rgba(var(--fg-rgb),.03);
     display:grid;grid-template-columns:minmax(200px,300px) 1fr;gap:16px}
   .sh-card video{width:100%;border-radius:12px;background:#000;aspect-ratio:9/16}
   .sh-card h3{margin:0 0 6px;font-size:1.15rem}
   .sh-btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
   .sh-btn{padding:12px 16px;border-radius:12px;border:0;font-size:1rem;font-weight:700;cursor:pointer}
   .sh-ok{background:#50e196;color:#0b1a12}.sh-go{background:#ffc53d;color:#1a1405}.sh-no{background:rgba(255,92,92,.18);color:#ff8a8a}
-  .sh-gray{background:rgba(255,255,255,.08);color:inherit}
-  .sh-note{width:100%;margin-top:8px;padding:8px;border-radius:10px;background:rgba(0,0,0,.25);color:inherit;border:1px solid rgba(255,255,255,.15)}
-  .sh-row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+  .sh-gray{background:rgba(var(--fg-rgb),.08);color:inherit}
+  .sh-note{width:100%;margin-top:8px;padding:8px;border-radius:10px;background:rgba(0,0,0,.25);color:inherit;border:1px solid rgba(var(--fg-rgb),.15)}
+  .sh-row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid rgba(var(--fg-rgb),.07)}
   .sh-good{color:#50e196}.sh-bad{color:#ff8a8a}
-  .sh-box{border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:14px 18px;margin:0 0 14px;background:rgba(255,255,255,.03)}
+  .sh-box{border:1px solid rgba(var(--fg-rgb),.12);border-radius:18px;padding:14px 18px;margin:0 0 14px;background:rgba(var(--fg-rgb),.03)}
   .sh-boxt{font-weight:800;font-size:1.1rem}
   .sh-todo{margin:8px 0 0;padding-left:22px;line-height:1.9;font-size:1.02rem}
   @media (max-width:700px){.sh-card{grid-template-columns:1fr}}`;
@@ -77,10 +77,10 @@
     const act = (p.active || [])[0];
     let now;
     if (act) {
-      const step = (act.steps || []).find(s => s.state === 'running') || (act.steps || []).find(s => s.state === 'pending') || {};
+      const step = (act.steps || []).find(s => (s.state === 'active' || s.state === 'running')) || (act.steps || []).find(s => s.state === 'pending') || {};
       const eta = act.eta_seconds ? ` · yaklaşık ${Math.max(1, Math.round(act.eta_seconds / 60))} dk kaldı` : '';
       now = `🎬 <b>Şu an video yapıyor:</b> ${e(act.title)}<br>Adım: <b>${e(step.label || 'hazırlanıyor')}</b> · %${act.overall || 0} bitti${eta}`
-        + `<div style="height:8px;border-radius:6px;background:rgba(255,255,255,.1);margin-top:6px"><div style="height:8px;border-radius:6px;background:#50e196;width:${Math.min(100, act.overall || 0)}%"></div></div>`;
+        + `<div style="height:8px;border-radius:6px;background:rgba(var(--fg-rgb),.1);margin-top:6px"><div style="height:8px;border-radius:6px;background:#50e196;width:${Math.min(100, act.overall || 0)}%"></div></div>`;
     } else if (w.state === 'producing') now = `🎬 <b>Şu an video yapıyor:</b> ${e(w.topic || '')}`;
     else if (w.state === 'drawing') now = '🎨 <b>Şu an bir çizimin önizleme videosunu hazırlıyor.</b>';
     else if (w.state === 'revising') now = '✏️ <b>Şu an istediğin düzeltmeyi yapıyor.</b>';
@@ -109,6 +109,50 @@
       + `<p class="sh-line" style="opacity:.75">${money}${money && credit ? ' · ' : ''}${credit ? '💳 ' + e(credit) : ''}</p></div>`;
   }
 
+  // The whole factory as one assembly line: where every video is right now, and which station is working.
+  function factoryLine(p, ready, pendingN, poolN, pubN) {
+    const act = (p.active || [])[0];
+    const steps = {};
+    ((act && act.steps) || []).forEach(s => { steps[s.key] = s; });
+    const group = keys => {
+      const ss = keys.map(k => steps[k]).filter(Boolean);
+      if (!ss.length) return { state: '', pct: 0 };
+      const r = ss.find(s => (s.state === 'active' || s.state === 'running'));
+      if (r) return { state: 'live', pct: r.pct || 0 };
+      if (ss.every(s => s.state === 'done')) return { state: 'done', pct: 100 };
+      return { state: '', pct: 0 };
+    };
+    const work = (icon, label, keys) => {
+      const g = group(keys);
+      return [icon, label, g.state === 'live' ? `%${g.pct}` : g.state === 'done' ? '✓' : '·', g.state];
+    };
+    const st = [
+      ['💡', 'Konular sırada', ready, ready < 3 ? 'need' : ''],
+      work('✍️', 'Senaryo ve bilgi kontrolü', ['script']),
+      work('🎙', 'Seslendirme', ['voice']),
+      work('🎨', 'Çizim ve animasyon', ['timeline', 'hook', 'render']),
+      work('🎚', 'Ses miksajı', ['mix']),
+      work('⭐', 'Kalite kontrolü', ['qa']),
+      ['👀', 'Senin onayın', pendingN, pendingN ? 'need' : ''],
+      ['📅', 'Yayın sırası', poolN, ''],
+      ['🚀', 'Yayında', pubN, 'done'],
+    ];
+    const head = act ? `Şu an hatta: <b>${e(act.title)}</b>` : 'Hat şu an boşta; yeni iş gelince kendiliğinden başlar.';
+    return `<div class="tw-line"><div class="tw-line-head"><b>🏭 Fabrika hattı</b><small>${head}</small></div>`
+      + `<div class="tw-stations">${st.map(([i, l, n, c]) => `<div class="tw-st ${c}"><span class="i">${i}</span><span class="n">${e(n)}</span><span class="l">${e(l)}</span></div>`).join('')}</div>`
+      + `<div class="tw-legend"><span><i style="background:var(--aqua)"></i>şu an çalışan istasyon</span><span><i style="background:var(--gold)"></i>senin dikkatini istiyor</span><span><i style="background:var(--good)"></i>tamamlandı</span></div></div>`;
+  }
+
+  function hero(pendingN, poolN, pubN, views) {
+    const h = Number(new Date().toLocaleString('en-US', { timeZone: 'Europe/Istanbul', hour: 'numeric', hour12: false }));
+    const hi = h < 6 ? 'İyi geceler' : h < 12 ? 'Günaydın' : h < 18 ? 'İyi günler' : 'İyi akşamlar';
+    const now = new Date().toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+    return `<div class="tw-hero"><div><span class="tw-kicker">BuiltWhys Shorts Fabrikası</span>`
+      + `<h2>${hi} Tarık 👋</h2><p>Fikirden yayına kadar her adım burada. Sen konu ve çizim ver, fabrika gerisini yapar. <span style="opacity:.7">(${e(now)} · TR saati)</span></p>`
+      + `<div class="tw-pills"><span>🎬 ${pendingN} onay bekliyor</span><span>📅 ${poolN} yayın sırasında</span><span>📺 ${pubN} yayında</span><span>👁 ${views} izlenme</span></div></div>`
+      + `<img class="tw-hero-mark" src="/assets/takosware-mark-white.png" alt="Takosware"></div>`;
+  }
+
   async function home() {
     mode = 'home';
     const [p, pending, pool, pub, dw, tp, yt] = await Promise.all([api('/api/studio/progress'), api('/api/jobs?view=pending'),
@@ -134,7 +178,8 @@
       [ready < 3, `💡 Sırada sadece <b>${ready}</b> üretilebilir konu var → "Konu ekle" ile yenilerini ekle`],
       [dw.waiting.length > 0 && dwReady === 0, `🎨 <b>${dw.waiting.length} konu</b> çizimi olmadığı için bekliyor → "Çizim ekle"`],
     ].filter(x => x[0]).map(x => `<li>${x[1]}</li>`).join('');
-    root().innerHTML = `<div class="sh-hello">Merhaba 👋</div>`
+    root().innerHTML = hero(pending.length, pool.length, pub.length, views)
+      + factoryLine(p, ready, pending.length, pool.length, pub.length)
       + factoryBox(p, tp, light, pending.length, pool.length, credit)
       + `<div class="sh-box"><div class="sh-boxt">✅ Senin yapman gerekenler</div>`
       + (todo ? `<ol class="sh-todo">${todo}</ol>` : `<p class="sh-status" style="margin:4px 0 0">Şu an yapman gereken bir şey yok. Fabrika kendi kendine çalışıyor. 🎉</p>`)
@@ -145,22 +190,51 @@
       + `<button class="sh-big" data-go="drawings"><span class="ic">🎨</span><span class="t">Çizim ekle${dwBadge}</span><span class="d">${dwText}</span></button>`
       + `<button class="sh-big" data-go="published"><span class="ic">📺</span><span class="t">Yayındaki videolarım${hidden ? `<span class="sh-badge">${hidden} gizli</span>` : ''}</span><span class="d">${pub.length} video · toplam ${views} izlenme</span></button>`
       + `</div>`
-      + `<p class="sh-line"><a href="#" data-go="overview">⚙️ Gelişmiş panel</a> (ayrıntılı ayarlar, takvim, analitik)</p>`;
+      + `<p class="sh-line"><a href="#" data-go="overview">⚙️ Gelişmiş panel</a> (ayrıntılı ayarlar, takvim, analitik)</p>`
+      + `<div class="tw-footer"><img src="/assets/takosware-mark-white.png" alt=""><span>BuiltWhys, <a href="https://takosware.com" target="_blank" rel="noopener">Tarık Çetintürk · Takosware</a> tarafından tasarlandı ve geliştirildi.</span></div>`;
     bind();
   }
 
+  let reviewSort = localStorage.getItem('bwReviewSort') || 'score';
+  const scoreOf = j => { const v = viral(j); return Number((v && v.score) || j.candidate_score || 0); };
+  const sortJobs = list => {
+    const by = {
+      score: (a, b) => scoreOf(b) - scoreOf(a),
+      newest: (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')),
+      oldest: (a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')),
+    }[reviewSort] || ((a, b) => scoreOf(b) - scoreOf(a));
+    return list.slice().sort(by);
+  };
+  const scoreChip = n => `<span class="sh-badge" style="background:${n >= 80 ? '#2e9e62' : n >= 65 ? '#b8860b' : '#a33'}">${n}/100</span>`;
+  // the server speaks English engineering; the owner reads Turkish
+  const errTr = m => {
+    m = String(m || '');
+    if (/production quality gate/i.test(m)) return 'Videoda teknik bir sorun var (' + m.replace(/^.*approval:\s*/i, '') + ')';
+    if (/originality|policy/i.test(m)) return 'Kurallara uygunluk kontrolünden geçmedi: ' + m.replace(/^.*approval:\s*/i, '');
+    if (/watch the complete video/i.test(m)) return 'Önce videoyu sonuna kadar izlemelisin.';
+    if (/publishing is disabled|publishing_disabled/i.test(m)) return 'Yayınlama ayarı kapalı.';
+    if (/only approved/i.test(m)) return 'Önce videoyu onaylaman gerekiyor.';
+    return m;
+  };
+
   async function review() {
     mode = 'review';
-    const [pending, pool] = await Promise.all([api('/api/jobs?view=pending'), api('/api/jobs?view=pool')]);
+    const [pending0, pool0] = await Promise.all([api('/api/jobs?view=pending'), api('/api/jobs?view=pool')]);
+    const pending = sortJobs(pending0), pool = sortJobs(pool0);
+    const opt = (v, t) => `<option value="${v}" ${reviewSort === v ? 'selected' : ''}>${t}</option>`;
     let html = `<button class="sh-back" data-go="home">← Ana sayfa</button>`
       + `<div class="sh-hello">🎬 Videoları izle ve karar ver</div>`
-      + `<p class="sh-status">Videoyu izle, sonra bir düğmeye bas. Hepsi bu.</p>`;
+      + `<p class="sh-status">Videoyu izle, sonra bir düğmeye bas. Sen onaylarsan puanı düşük olsa da yayına girer; sadece teknik bozukluk (ses yok, görüntü bozuk) engeller.</p>`
+      + `<p class="sh-line">Sırala: <select id="shSort" style="font-size:1rem;padding:4px 8px;border-radius:8px">`
+      + opt('score', '⭐ Puana göre (en yüksek önce)') + opt('newest', '🆕 En yeni önce') + opt('oldest', '⏳ En eski önce') + `</select>`
+      + ` · Bekleyen: <b>${pending.length}</b> · Sırada: <b>${pool.length}</b></p>`;
     if (!pending.length) html += `<p class="sh-status">🎉 Şu an bekleyen yeni video yok.</p>`;
     html += pending.map(j => {
       const v = viral(j);
-      const note = v ? `<p class="sh-line">Tahmini ilgi: <b>${v.score}/100</b>${(v.good || [])[0] ? ` · <span class="sh-good">${e(v.good[0])}</span>` : ''}${(v.bad || [])[0] ? ` · <span class="sh-bad">${e(v.bad[0])}</span>` : ''}</p>` : '';
+      const note = v ? `<p class="sh-line">${(v.good || [])[0] ? `<span class="sh-good">👍 ${e(v.good[0])}</span> ` : ''}${(v.bad || []).slice(0, 2).map(x => `<br><span class="sh-bad">👎 ${e(x)}</span>`).join('')}</p>` : '';
+      const made = j.created_at ? `<p class="sh-line" style="opacity:.6">Hazırlandı: ${e(fmtDate(j.created_at))}</p>` : '';
       return `<div class="sh-card"><video controls playsinline preload="metadata" src="/api/jobs/${j.id}/video"></video><div>`
-        + `<h3>${e(j.title || j.topic)}</h3>${note}`
+        + `<h3>${scoreChip(scoreOf(j))} ${e(j.title || j.topic)}</h3>${note}${made}`
         + `<div class="sh-btns"><button class="sh-btn sh-ok" data-act="approve" data-id="${j.id}">✅ Güzel, sıraya koy</button>`
         + `<button class="sh-btn sh-go" data-act="publish" data-id="${j.id}">🚀 Hemen yayınla</button>`
         + `<button class="sh-btn sh-no" data-act="no" data-id="${j.id}">👎 Beğenmedim</button></div>`
@@ -169,12 +243,14 @@
     }).join('');
     if (pool.length) {
       html += `<div class="sh-hello" style="font-size:1.15rem;margin-top:10px">📦 Yayın sırasında bekleyenler</div>`
-        + pool.map(j => `<div class="sh-row"><span>${e(j.title || j.topic)}</span><span>`
+        + pool.map(j => `<div class="sh-row"><span>${scoreChip(scoreOf(j))} ${e(j.title || j.topic)}<span id="msg-${j.id}" class="sh-line"></span></span><span>`
           + `<button class="sh-btn sh-go" data-act="publishpool" data-id="${j.id}">🚀 Hemen yayınla</button> `
           + `<button class="sh-btn sh-gray" data-act="unreserve" data-id="${j.id}">↩ Geri al</button></span></div>`).join('');
     }
     root().innerHTML = html;
     bind();
+    const sel = root().querySelector('#shSort');
+    if (sel) sel.onchange = () => { reviewSort = sel.value; localStorage.setItem('bwReviewSort', reviewSort); review(); };
   }
 
   async function published() {
@@ -238,7 +314,7 @@
           await call(id, 'reject', { note: why }); say('👍 Tamam, bu video yayınlanmayacak. Benzer konular daha az seçilecek.');
         }
         setTimeout(() => (mode === 'review' ? review() : home()), 1500);
-      } catch (err) { b.disabled = false; say('Olmadı: ' + err.message); }
+      } catch (err) { b.disabled = false; say('Olmadı: ' + errTr(err.message)); }
     });
   }
 

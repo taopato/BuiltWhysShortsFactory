@@ -24,6 +24,15 @@ DEFAULT_SLOTS = (
     (6, "21:30"),  # Sunday
 )
 DEFAULT_PLATFORMS = "youtube,instagram,facebook"
+# production_quality checks that measure taste, not defects: the owner's own approval after watching overrides them
+TASTE_CHECKS = {"editorial_interest_and_story", "visual_topic_relevance", "narration_visual_alignment",
+                "visual_interest", "hook_visual_strength", "concise_hook"}
+
+
+def hard_quality_failures(report: dict[str, Any]) -> list[str]:
+    """Failed production checks that are real defects (not taste scores)."""
+    return [str(c.get("detail", "")) for c in report.get("checks", [])
+            if not c.get("passed") and c.get("name") not in TASTE_CHECKS]
 APP_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -405,6 +414,9 @@ class ControlCenterStore:
     def refresh_quality(self, job_id: str) -> dict[str, Any]:
         job = self.queue.get_job(job_id)
         report = assess_production(job)
+        if report["status"] != "pass" and job.get("human_reviewed") and not hard_quality_failures(report):
+            # the owner watched and approved it: taste scores are advice; scheduling and publishing may go on
+            report = {**report, "status": "pass", "owner_override": True}
         self.connection.execute(
             """UPDATE jobs SET technical_score=?,quality_status=?,quality_report=?,quality_score=?,
                visual_relevance_score=?,hook_score=?,quality_evaluated_at=?,updated_at=? WHERE id=?""",
@@ -469,7 +481,12 @@ class ControlCenterStore:
         if report["status"] != "pass":
             raise QueueError("originality/policy gate blocked approval: " + "; ".join(report["blockers"][:3]))
         if quality["status"] != "pass":
-            raise QueueError("production quality gate blocked approval: " + "; ".join(quality["blockers"][:3]))
+            # The owner watched the video: taste scores (hook, interest, editorial) are advice, not a veto.
+            # Technical checks (unreadable file, wrong size, silence, black/frozen frames ...) still block.
+            hard = hard_quality_failures(quality)
+            if hard or not human_confirmed:
+                raise QueueError("production quality gate blocked approval: "
+                                 + "; ".join((hard or quality["blockers"])[:3]))
         if not human_confirmed:
             raise QueueError("watch the complete video and confirm human review before approval")
         if job["status"] == "held":
@@ -481,6 +498,7 @@ class ControlCenterStore:
             (utc_now(), note, utc_now(), job_id),
         )
         self.connection.commit()
+        self.refresh_quality(job_id)  # now human_reviewed=1: taste-only failures become an owner override (pass)
         self.event("info", "approved", "Video approved and added to reserve", job_id)
         return self.job(job_id)
 

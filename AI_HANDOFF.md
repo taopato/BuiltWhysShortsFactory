@@ -245,3 +245,12 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 ## Arşiv özeti
 - 2026-10/11: Codex 3D Blender pilotları denendi (kilit, emniyet kemeri, termostat; `automation/pilots_3d/`).
   Video başı maliyet yaklaşık 1,06 $ çıktı ve kullanıcı bunu kabul etmedi. v2 bu yüzden ucuz, beat tabanlı yapıya geçti.
+
+## 2026-12-04 akşam (TR 17:20) — onay engeli, sıralama, tema
+- Sahip onayı: `control_center_store.TASTE_CHECKS` (hook/ilgi/görsel uyum gibi zevk kontrolleri) sahip onayını engellemez; sadece teknik hatalar engeller. `human_reviewed` + teknik hata yok → `quality_status=pass` (`owner_override`). Store dosyası artık scheduler-worker, publisher-worker ve studio-ingest'e de mount edildi (override.yml).
+- Panelde test edildi: mikrodalga videosu onaylandı (approved/pass). Emniyet kemeri "Hemen yayınla" → YouTube 7qaSMO18_ys, Studio'dan elle "Herkese açık" yapıldı.
+- Panel: `theme.css` (koyu/açık mod, Takosware teması), logolar, "Fabrika hattı" istasyon şeridi (simple.js `factoryLine`), karşılama bandı. İnceleme ekranı puana/tarihe göre sıralanıyor.
+- Hata düzeltmesi: progress adımı `active` durumunda; simple.js eskiden `running` arıyordu.
+- JS stil bloklarında `rgba(255,255,255,…)` → `rgba(var(--fg-rgb),…)` (açık modda görünür olsun diye).
+- Bilinen: test_control_center_store'da 2 test bu değişiklikten önce de düşüyordu (schedule gate fixture'ı pass değil).
+- Bekleyen: YouTube denetim formu yarım (ad/adres, kanıt yüklemeleri, ekran kaydı, beyanlar, gönder → sahip). Instagram token'ına `instagram_manage_contents` izni gerekiyor.

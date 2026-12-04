@@ -3,13 +3,13 @@
 (() => {
   const style = document.createElement('style');
   style.textContent = `
-  .dw-step{border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:16px;margin:0 0 14px;background:rgba(255,255,255,.03)}
+  .dw-step{border:1px solid rgba(var(--fg-rgb),.1);border-radius:18px;padding:16px;margin:0 0 14px;background:rgba(var(--fg-rgb),.03)}
   .dw-step h3{margin:0 0 8px;font-size:1.15rem}
   .dw-num{display:inline-block;width:30px;height:30px;border-radius:50%;background:#ffc53d;color:#111;text-align:center;line-height:30px;font-weight:800;margin-right:8px}
-  .dw-topic{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06);cursor:pointer}
+  .dw-topic{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid rgba(var(--fg-rgb),.06);cursor:pointer}
   .dw-topic input{width:22px;height:22px;margin-top:2px}
-  .dw-area{width:100%;min-height:140px;border-radius:12px;padding:10px;background:rgba(0,0,0,.25);color:inherit;border:1px solid rgba(255,255,255,.15);font:13px monospace}
-  .dw-card{border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:16px;margin:0 0 14px;background:rgba(255,255,255,.03)}
+  .dw-area{width:100%;min-height:140px;border-radius:12px;padding:10px;background:rgba(0,0,0,.25);color:inherit;border:1px solid rgba(var(--fg-rgb),.15);font:13px monospace}
+  .dw-card{border:1px solid rgba(var(--fg-rgb),.12);border-radius:18px;padding:16px;margin:0 0 14px;background:rgba(var(--fg-rgb),.03)}
   .dw-card.ready{border-color:rgba(255,197,61,.6);background:rgba(255,197,61,.05)}
   .dw-card.bad{border-color:rgba(255,92,92,.5)}
   .dw-card.ok{border-color:rgba(80,225,150,.45)}
@@ -79,14 +79,14 @@
       + (need ? ` İstersen bu sırada aşağıdan yeni çizim de yapabilirsin.` : '');
     else if (need) todo = `✏️ <b>${need} konunun çizimi yok.</b> O konuların videosu çizim gelene kadar yapılamaz. Aşağıdaki 3 adımla yeni çizim yap.`;
     else todo = `🎉 <b>Her şey tamam.</b> Senden beklenen bir şey yok. Yeni konu eklersen ve çizimi yoksa burada sana söylerim.`;
-    const box = (n, label, color) => `<div style="flex:1;min-width:120px;border-radius:14px;padding:10px;background:rgba(255,255,255,.04);border:1px solid ${color}">`
+    const box = (n, label, color) => `<div style="flex:1;min-width:120px;border-radius:14px;padding:10px;background:rgba(var(--fg-rgb),.04);border:1px solid ${color}">`
       + `<div style="font-size:1.6rem;font-weight:800">${n}</div><div class="dw-small">${label}</div></div>`;
     let h = `<button class="sh-back" data-go="home">← Ana sayfa</button><div class="sh-hello" id="dwPage">🎨 Çizimler</div>`
       + `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 12px">`
       + box(used.length, 'çizim kullanılıyor ✅', 'rgba(80,225,150,.45)')
-      + box(decide.length + fix.length, 'çizim senin kararını bekliyor', (decide.length + fix.length) ? 'rgba(255,197,61,.7)' : 'rgba(255,255,255,.1)')
-      + box(busy.length, 'çizim hazırlanıyor', 'rgba(255,255,255,.1)')
-      + box(need, 'konu çizim bekliyor', need ? 'rgba(255,92,92,.5)' : 'rgba(255,255,255,.1)') + `</div>`
+      + box(decide.length + fix.length, 'çizim senin kararını bekliyor', (decide.length + fix.length) ? 'rgba(255,197,61,.7)' : 'rgba(var(--fg-rgb),.1)')
+      + box(busy.length, 'çizim hazırlanıyor', 'rgba(var(--fg-rgb),.1)')
+      + box(need, 'konu çizim bekliyor', need ? 'rgba(255,92,92,.5)' : 'rgba(var(--fg-rgb),.1)') + `</div>`
       + `<div class="dw-step" style="border-color:rgba(255,197,61,.5)"><h3>👉 Şimdi ne yapmalısın?</h3><p style="margin:0;font-size:1.05rem">${todo}</p></div>`;
     if (decide.length || fix.length) h += `<div class="sh-hello" style="font-size:1.2rem">Senin kararını bekleyenler</div>` + decide.concat(fix).map(card).join('');
     if (busy.length) h += `<div class="sh-hello" style="font-size:1.2rem">Hazırlananlar (bir şey yapmana gerek yok)</div>` + busy.map(card).join('');
