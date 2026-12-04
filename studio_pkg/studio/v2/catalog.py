@@ -76,6 +76,15 @@ SCHEMA = {
     "year": {"year": 6, "label": 26},
 }
 
+try:  # owner drawings pasted in the Control Center (metadata only: the code is never imported here)
+    from custom_families import active as _active_custom
+    CUSTOM = {c["family"]: c for c in _active_custom()}
+except Exception:  # noqa: BLE001 - a broken drawing must never stop the built-in families
+    CUSTOM = {}
+for _f, _c in CUSTOM.items():
+    CATALOG += _c["catalog"]
+    SCHEMA[_f] = {"mode": tuple(_c["modes"]), "event_line": int}
+
 
 def validate(sb):
     """Return list of problems (empty = valid). Pure Python, no API."""
@@ -86,11 +95,15 @@ def validate(sb):
     locks = {"lock_intro", "lock_pins", "lock_turn"}
     elevator = {"elev_shaft", "elev_governor", "elev_brake"}
     allowed = {"pressure_shape": pressure, "locks": locks, "measuring": {"tape_hook"},
-               "elevator": elevator, "plumbing": {"drain_trap"}, "engine": {"engine"}, "gears": {"gears"}, "stapler": {"stapler"}, "seatbelt": {"seatbelt"}}.get(family, set())
+               "elevator": elevator, "plumbing": {"drain_trap"}, "engine": {"engine"}, "gears": {"gears"}, "stapler": {"stapler"}, "seatbelt": {"seatbelt"},
+               **{f: {f} for f in CUSTOM}}.get(family, set())
     if not allowed:
         p.append("unsupported visual family")
     openings = {"locks": {"lock_intro"}, "pressure_shape": pressure, "measuring": {"tape_hook"},
-                "elevator": {"elev_shaft"}, "plumbing": {"drain_trap"}, "engine": {"engine"}, "gears": {"gears"}, "stapler": {"stapler"}, "seatbelt": {"seatbelt"}}
+                "elevator": {"elev_shaft"}, "plumbing": {"drain_trap"}, "engine": {"engine"}, "gears": {"gears"}, "stapler": {"stapler"}, "seatbelt": {"seatbelt"},
+                **{f: {f} for f in CUSTOM}}
+    if family in CUSTOM and ch and ch[0].get("beat", {}).get("mode") != "hook":
+        p.append(f"{family} episode must open with mode hook")
     if ch and ch[0].get("beat", {}).get("type") not in openings.get(family, set()):
         p.append("first chapter must show the topic's mechanism, not a generic card")
     if family == "measuring":

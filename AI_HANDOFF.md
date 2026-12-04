@@ -62,6 +62,28 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 
 ## Kayıtlar (en yeni en üstte)
 
+### 2026-12-04 öğleden sonra — Claude (Claude Code)
+- Panel açılışı artık **🏠 Ana Sayfa** (`control_center_static/simple.js`). Dört büyük düğme var:
+  Videoları izle ve karar ver / Konu ekle / Çizim ekle / Yayındaki videolarım. Eski panel "Gelişmiş" olarak duruyor.
+- **🎨 Çizim ekle** (`drawings.js`, `automation/drawings.py`, `studio_pkg/studio/v2/custom_families.py`): sahip,
+  çizim bekleyen bir konu seçer, istemi kopyalar ve ChatGPT'ye ya da Claude'a yapıştırır. Gelen Python dosyasını
+  panele yapıştırır. Dosyada `FAMILY`, `TITLE_TR`, `KEYWORDS`, `DRAWS`, `MODES` (içinde "hook" olmalı) ve
+  `draw(dr, mode, t, event)` bulunur.
+  - Panel kodu AST ile kontrol eder. İzinli içe aktarmalar yalnızca math, random, colorsys ve listelenen bp adları.
+    `_` ile başlayan adlar, open, getattr gibi şeyler yasak. Kontrol, stüdyodaki kontrolün birebir kopyası;
+    `test_drawings` ikisini karşılaştırır.
+  - Worker önizlemeyi `sandbox.run_beats` ile çizer: nobody kullanıcısı, API anahtarı yok, süre sınırı var.
+    Örnek 23 saniyelik önizleme 199 saniyede çizildi.
+  - Sahip "Güzel, kullan" derse onaylanan sürüm `catalog`, `topic_pool`, `owner_topics` ve `studio_ingest`
+    tarafından tanınır. Bekleyen konular (`topic_ids` ve anahtar kelimelerle eşleşenler) sıraya girer.
+    "Düzelt" derse düzeltme istemi gösterilir ve eski onaylı sürüm çalışmaya devam eder.
+  - Bu çizimi kullanan bir video hem açılış kontrolünde hem tam çizimde sandbox içinde çizilir (`pipeline_v2`).
+    Kod hiçbir zaman API anahtarı olan bir süreçte içe aktarılmaz; meta bilgi `ast.literal_eval` ile okunur.
+  - Dosyalar: `<studio>/drawings/<id>/{meta.json, v<N>.py, result.json, preview_v<N>.mp4}`.
+- Sunucu: `builtwhys-studio:2` yeniden oluşturuldu. Override dosyasına drawings.py ve drawings.js eklendi.
+  e2e 81/81 geçti.
+- Yereldeki 7 eski test hatası (candidate_planner, control_center_store, originality) değişiklikten önce de vardı.
+
 ### 2026-12-04 öğle — Claude (Claude Code)
 - Panel 'Konular' sayfası: sahip kendi ChatGPT/Claude sohbetinden konu yapıştırır (3 adımlı rehber + hazır istem).
   `automation/owner_topics.py` ücretsiz ayrıştırır/puanlar (gerilim %45, YouTube talebi %35, çizilebilirlik %20),

@@ -70,6 +70,9 @@ def main():
             for rp in revise.pending():  # owner revisions always go first (cost ~$0.02 each, capped by llm.py)
                 beat("revising", file=os.path.basename(rp))
                 revise.run(rp)
+            import custom_families
+            # owner-pasted drawings: free sandboxed preview, before videos
+            custom_families.process_pending(on_start=lambda fam: beat("drawing", reason=f"drawing preview: {fam}"))
             js = jobs()
             waiting = sum(1 for s in js if s["state"] in ("ready_for_review", "approved"))
             today = datetime.date.today().isoformat()

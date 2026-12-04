@@ -510,6 +510,12 @@ BEATS = {"lock_intro": b_lock_intro, "lock_pins": b_lock_pins, "lock_turn": b_lo
          "airplane": b_airplane, "window": b_window, "panel": b_panel, "compare": b_compare, "vessel": b_vessel,
          "crack_stop": b_crack_stop, "stat": b_stat, "year": b_year}
 
+if os.environ.get("BW_CUSTOM_DIR") and os.path.isdir(os.environ["BW_CUSTOM_DIR"]):
+    # owner drawings: only ever set by sandbox.run_beats (user nobody, no API keys)
+    sys.path.insert(0, os.path.join(HERE, "v2"))
+    from custom_families import load_into
+    load_into(BEATS, seg, os.environ["BW_CUSTOM_DIR"])
+
 
 
 # ------------------------------------------------------------------ scene module API (used by run_scene.py)

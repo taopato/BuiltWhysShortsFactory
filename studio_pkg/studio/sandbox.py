@@ -83,6 +83,57 @@ def run_scene(job, scene, stills=False, timeout=1800):
     return True, log
 
 
+def run_beats(job, storyboard, timeline, custom, stills=None, stills_dir=None, timeout=1800):
+    """Render the beats engine (v2/beats.py) with owner-pasted drawing modules, isolated like run_scene:
+    user nobody, no API keys in the environment, work dir job/render, only expected media copied back.
+    custom = [(family, path)]. Video -> job/video_sfx.mp4 + job/narration.json; stills -> stills_dir/stills/."""
+    work = os.path.join(job, "render")
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(os.path.join(work, "custom"))
+    shutil.copyfile(storyboard, os.path.join(work, "storyboard.json"))
+    shutil.copyfile(timeline, os.path.join(work, "timeline.json"))
+    for family, path in custom:
+        shutil.copyfile(path, os.path.join(work, "custom", f"{family}.py"))
+    drop = {}
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        for base, dirs, files in os.walk(work):
+            for p in [base] + [os.path.join(base, f) for f in files]:
+                os.chown(p, UID, GID)
+        drop = {"user": UID, "group": GID, "extra_groups": []}
+    cmd = ["nice", "-n", "19", sys.executable, os.path.join(HERE, "run_scene.py"), os.path.join(HERE, "v2", "beats.py"),
+           "--out", work]
+    if stills:
+        cmd += ["--stills", stills]
+    env = _clean_env(BW_TIMELINE=os.path.join(work, "timeline.json"), BW_STORYBOARD=os.path.join(work, "storyboard.json"),
+                     BW_CUSTOM_DIR=os.path.join(work, "custom"), BW_PROGRESS_FILE=os.path.join(work, "render_progress.json"))
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", cwd=work, timeout=timeout, env=env, **drop)
+    except subprocess.TimeoutExpired:
+        shutil.rmtree(work, ignore_errors=True)
+        return False, f"drawing did not finish within {timeout} s"
+    log = (r.stdout + r.stderr)[-4000:]
+    if r.returncode != 0:
+        shutil.rmtree(work, ignore_errors=True)
+        return False, log
+    try:
+        if stills:
+            src, dst = os.path.join(work, "stills"), os.path.join(stills_dir or job, "stills")
+            if os.path.islink(src):
+                raise RuntimeError("sandbox stills folder is a symlink")
+            shutil.rmtree(dst, ignore_errors=True)
+            os.makedirs(dst)
+            for n in sorted(n for n in os.listdir(src) if n.startswith("t") and n.endswith(".jpg"))[:20]:
+                _take(os.path.join(src, n), os.path.join(dst, n), magic=b"\xff\xd8\xff")
+        else:
+            _take(os.path.join(work, "narration.json"), os.path.join(job, "narration.json"))
+            _take(os.path.join(work, "video_sfx.mp4"), os.path.join(job, "video_sfx.mp4"), 4, b"ftyp")
+    except (OSError, RuntimeError) as e:
+        shutil.rmtree(work, ignore_errors=True)
+        return False, f"{log}\n{e}"
+    shutil.rmtree(work, ignore_errors=True)
+    return True, log
+
+
 def check_public_url(url):
     u = urllib.parse.urlsplit(url)
     if u.scheme not in ("http", "https") or not u.hostname:

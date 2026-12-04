@@ -206,9 +206,18 @@ def produce(job, sb):
              "--durations", os.path.join(ld, "durations.json"), "--out", tl])
     env = dict(os.environ, BW_TIMELINE=tl, BW_STORYBOARD=os.path.join(job, "storyboard.json"))
     preview = os.path.join(job, "preflight")
+    import custom_families
+    import sandbox
+    custom = custom_families.files_for(sb.get("family"))  # owner drawing: render only inside the sandbox
     progress.step("hook")
-    run([PY, os.path.join(STUDIO, "run_scene.py"), os.path.join(V2, "beats.py"),
-         "--out", preview, "--stills", "0,0.6,1.2,2.1"], env=env, timeout=90)
+    if custom:
+        ok, log = sandbox.run_beats(job, os.path.join(job, "storyboard.json"), tl, custom, stills="0,0.6,1.2,2.1",
+                                    stills_dir=preview, timeout=180)
+        if not ok:
+            raise RuntimeError("owner drawing failed in hook preview: " + log[-800:])
+    else:
+        run([PY, os.path.join(STUDIO, "run_scene.py"), os.path.join(V2, "beats.py"),
+             "--out", preview, "--stills", "0,0.6,1.2,2.1"], env=env, timeout=90)
     from hook_qa import check_hook
     hook = check_hook(Path(preview) / "stills")
     Path(job, "hook_qa.json").write_text(json.dumps(hook, indent=2), encoding="utf-8")
@@ -219,8 +228,13 @@ def produce(job, sb):
     progress.step("render")
     if not os.path.exists(os.path.join(job, "video_sfx.mp4")):
         env["BW_PROGRESS_FILE"] = os.path.join(job, "render_progress.json")
-        run(["nice", "-n", "19", PY, os.path.join(STUDIO, "run_scene.py"), os.path.join(V2, "beats.py"), "--out", job],
-            env=env, timeout=1800)
+        if custom:
+            ok, log = sandbox.run_beats(job, os.path.join(job, "storyboard.json"), tl, custom, timeout=1800)
+            if not ok:
+                raise RuntimeError("owner drawing failed while rendering: " + log[-800:])
+        else:
+            run(["nice", "-n", "19", PY, os.path.join(STUDIO, "run_scene.py"), os.path.join(V2, "beats.py"), "--out", job],
+                env=env, timeout=1800)
     final = os.path.join(job, "final.mp4")
     progress.step("mix")
     if not os.path.exists(final):

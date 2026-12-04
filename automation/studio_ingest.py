@@ -181,7 +181,8 @@ def ingest_one(store: ControlCenterStore, studio_jobs: Path, name: str, now: dat
     policy = store.refresh_policy(job_id)
     components = scoring.build_components(
         auto_qa=auto_qa, hook_qa=hook_qa, storyboard=sb, duration=duration, originality=int(policy["score"]),
-        family_beats=FAMILY_BEATS.get(sb.get("family", ""), set()), distinctive_openers=OPENERS)
+        family_beats=FAMILY_BEATS.get(sb.get("family", ""), {sb.get("family", "")}),  # owner drawing: beat = family
+        distinctive_openers=OPENERS | ({sb.get("family", "")} - {""}))
     manifest["studio_scores"] = scoring.studio_scores_for_gate(components, factual_score(factcheck, len(sources)))
     manifest["studio_components"] = components
     write_json(manifest_path, manifest)

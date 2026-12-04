@@ -38,8 +38,14 @@
 
   async function home() {
     mode = 'home';
-    const [p, pending, pool, pub] = await Promise.all([api('/api/studio/progress'), api('/api/jobs?view=pending'),
-      api('/api/jobs?view=pool'), api('/api/jobs?view=published&sort=newest')]);
+    const [p, pending, pool, pub, dw] = await Promise.all([api('/api/studio/progress'), api('/api/jobs?view=pending'),
+      api('/api/jobs?view=pool'), api('/api/jobs?view=published&sort=newest'),
+      api('/api/studio/drawings').catch(() => ({ drawings: [], waiting: [] }))]);
+    const dwReady = dw.drawings.filter(x => x.state === 'preview_ready' || x.state === 'fix_needed').length;
+    const dwBadge = dwReady ? `<span class="sh-badge">${dwReady} hazır</span>` : '';
+    const dwText = dwReady ? 'Önizleme videosu seni bekliyor. İzle ve karar ver.'
+      : (dw.waiting.length ? `${dw.waiting.length} konu çizim bekliyor. ChatGPT veya Claude'a yaptır, buraya yapıştır.`
+        : "Yeni bir konu için çizimi ChatGPT veya Claude'a yaptır, buraya yapıştır.");
     const views = pub.reduce((s, j) => s + Number((j.metrics || {}).views || 0), 0);
     const credit = p.api && p.api.prepaid ? (p.api.state === 'out_of_credit' ? 'Claude kredisi BİTTİ' : `Claude kredisi ≈ $${Number(p.api.remaining_est).toFixed(2)}`) : '';
     root().innerHTML = `<div class="sh-hello">Merhaba 👋 Bugün ne yapalım?</div>`
@@ -47,7 +53,7 @@
       + `<div class="sh-grid">`
       + `<button class="sh-big" data-go="review"><span class="ic">🎬</span><span class="t">Videoları izle ve karar ver${pending.length ? `<span class="sh-badge">${pending.length}</span>` : ''}</span><span class="d">Yeni videoları izle. Beğendiysen yayınla, beğenmediysen söyle.</span></button>`
       + `<button class="sh-big" data-go="topics"><span class="ic">💡</span><span class="t">Konu ekle</span><span class="d">ChatGPT veya Claude'dan konu al, buraya yapıştır.</span></button>`
-      + `<button class="sh-big" data-go="drawings"><span class="ic">🎨</span><span class="t">Çizim ekle</span><span class="d">Yeni bir konu için çizimi ChatGPT veya Claude'a yaptır, buraya yapıştır.</span></button>`
+      + `<button class="sh-big" data-go="drawings"><span class="ic">🎨</span><span class="t">Çizim ekle${dwBadge}</span><span class="d">${dwText}</span></button>`
       + `<button class="sh-big" data-go="published"><span class="ic">📺</span><span class="t">Yayındaki videolarım</span><span class="d">${pub.length} video yayında · toplam ${views} izlenme</span></button>`
       + `</div>`
       + `<p class="sh-line">📦 Yayına hazır sırada: <b>${pool.length}</b> video · 🎞️ Stok hedefi: ${(p.stock || {}).target || 25}${credit ? ' · 💳 ' + e(credit) : ''}</p>`

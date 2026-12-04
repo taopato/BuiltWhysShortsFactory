@@ -870,3 +870,57 @@ async def owner_topics_action(topic_id: str, request: Request) -> dict[str, Any]
         return _owner_topics.act(ROOT / "storage" / "studio", topic_id, action)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="topic not found") from exc
+
+
+# ---- owner drawings: new visual families drawn by the owner's own ChatGPT/Claude, previewed in the studio sandbox --
+try:
+    from automation import drawings as _drawings
+except ImportError:
+    import drawings as _drawings
+
+
+@app.get("/api/studio/drawings", dependencies=[Depends(authenticate)])
+def drawings_view() -> dict[str, Any]:
+    return _drawings.view(ROOT / "storage" / "studio")
+
+
+@app.post("/api/studio/drawings/prompt", dependencies=[Depends(authenticate)])
+async def drawings_prompt(request: Request) -> dict[str, Any]:
+    body = await request.json() or {}
+    ids = [str(x) for x in (body.get("topic_ids") or [])][:6]
+    topics = {t["id"]: t for t in _owner_topics.load(ROOT / "storage" / "studio").get("topics", [])}
+    return {"prompt": _drawings.prompt([topics[i]["en"] for i in ids if i in topics])}
+
+
+@app.post("/api/studio/drawings", dependencies=[Depends(authenticate)])
+async def drawings_add(request: Request) -> dict[str, Any]:
+    body = await request.json() or {}
+    text = str(body.get("text", ""))[:80000]
+    if not text.strip():
+        raise HTTPException(status_code=400, detail="Boş metin")
+    try:
+        return _drawings.add(ROOT / "storage" / "studio", text, [str(x) for x in (body.get("topic_ids") or [])][:6],
+                             str(body.get("drawing_id") or ""))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="drawing not found") from exc
+
+
+@app.post("/api/studio/drawings/{drawing_id}", dependencies=[Depends(authenticate)])
+async def drawings_action(drawing_id: str, request: Request) -> dict[str, Any]:
+    body = await request.json() or {}
+    try:
+        return _drawings.act(ROOT / "storage" / "studio", drawing_id, str(body.get("action", "")),
+                             str(body.get("note", ""))[:600])
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="drawing not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/studio/drawings/{drawing_id}/preview", dependencies=[Depends(authenticate)])
+def drawings_preview(drawing_id: str) -> FileResponse:
+    path = _drawings.preview_path(ROOT / "storage" / "studio", drawing_id)
+    if not path:
+        raise HTTPException(status_code=404, detail="preview not ready")
+    return FileResponse(path, media_type="video/mp4", content_disposition_type="inline",
+                        headers={"Cache-Control": "no-cache"})

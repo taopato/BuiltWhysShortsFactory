@@ -16,7 +16,8 @@ STEPS = [("script", "Senaryo ve doğruluk", 5, 20), ("voice", "Seslendirme", 10,
 RESULTS = {"ready_for_review": "Panele geldi", "rejected_auto": "Kalite kontrolünde elendi",
            "failed": "Hata verdi", "waiting_budget": "Bütçe bekliyor"}
 WORKER = {"producing": "Video üretiyor", "revising": "Revizyon yapıyor", "idle": "Bekliyor",
-          "planning": "Konu planlıyor", "error": "Hata"}
+          "planning": "Konu planlıyor", "error": "Hata",
+          "drawing": "Yeni çizimin önizlemesini hazırlıyor"}
 STALE_SECONDS = 20 * 60
 FAMILY_TR = {"elevator": "asansör", "locks": "kilit", "pressure_shape": "basınç ve şekil", "measuring": "ölçüm",
              "plumbing": "tesisat", "engine": "motor", "gears": "dişli", "stapler": "zımba", "seatbelt": "emniyet kemeri"}
@@ -25,7 +26,7 @@ REASONS = [  # worker's technical reason -> one plain Turkish sentence for the o
     ("daily limit", "Bugünkü video sınırı doldu, yarın devam edecek."),
     ("paid topic attempts failed", "Bugün iki deneme başarısız oldu, yarın yeniden deneyecek."),
     ("failed attempts today", "Bugün çok deneme başarısız oldu, yarın devam edecek."),
-    ("no drawable topic", "Çizebildiğimiz yeni konu kalmadı; yeni çizim türleri ekleniyor."),
+    ("no drawable topic", "Çizebildiğimiz yeni konu kalmadı. “🎨 Çizim ekle” ile yeni çizim ekleyebilirsin."),
     ("no unused local templates", "Hazır şablon kalmadı."),
     ("cap", "Bugünkü Claude bütçesi doldu, yarın devam edecek."),
     ("no topics", "Konu listesi boş."),
@@ -48,7 +49,10 @@ def _read(path: Path, default: Any = None) -> Any:
 
 def job_view(job_dir: Path, now: float) -> dict[str, Any]:
     prog = _read(job_dir / "progress.json", {}) or {}
-    rp = _read(job_dir / "render_progress.json", {}) or {}
+    rp_path = job_dir / "render_progress.json"
+    if not rp_path.exists() and (job_dir / "render" / "render_progress.json").exists():
+        rp_path = job_dir / "render" / "render_progress.json"  # owner drawings render inside the sandbox folder
+    rp = _read(rp_path, {}) or {}
     steps, overall, remaining = [], 0.0, 0.0
     for key, label, weight, typical in STEPS:
         st = (prog.get("steps") or {}).get(key, {"state": "pending"})
@@ -74,8 +78,8 @@ def job_view(job_dir: Path, now: float) -> dict[str, Any]:
         overall += weight * pct / 100.0
     result = prog.get("result") or ""
     updated = float(prog.get("updated") or 0)
-    if rp.get("total") and (job_dir / "render_progress.json").exists():
-        updated = max(updated, (job_dir / "render_progress.json").stat().st_mtime)
+    if rp.get("total") and rp_path.exists():
+        updated = max(updated, rp_path.stat().st_mtime)
     viral = _read(job_dir / "viral.json", {}) or {}
     return {
         "viral": {"score": viral.get("score"), "good": (viral.get("good") or [])[:2], "bad": (viral.get("bad") or [])[:2]}
@@ -151,8 +155,9 @@ def snapshot(studio_dir: Path, now: float | None = None, stock: dict[str, int] |
     if mine and not active and hb.get("state") != "revising":
         headline = (f"Sizin {len(mine)} konunuzdan {len(mine_ready)} tanesi üretime hazır, {len(mine_wait)} tanesi yeni "
                     "çizim türü bekliyor. " + ("Bir sonraki turda ilk hazır konunuz üretilecek." if mine_ready else
-                    "Bu konular için yeni çizim türleri ekleniyor (Konular sayfasında sırası görünür)."))
-    next_topics = [{"topic": (t.get("tr") or t["en"]), "family": FAMILY_TR.get(t.get("family", ""), "yeni tür gerekli")}
+                    "Bu konuların çizimini “🎨 Çizim ekle” düğmesiyle ChatGPT veya Claude'a ücretsiz yaptırabilirsin."))
+    next_topics = [{"topic": (t.get("tr") or t["en"]), "family": FAMILY_TR.get(t.get("family", ""))
+                    or (t.get("family") or "yeni tür gerekli")}
                    for t in sorted(mine_ready, key=lambda t: (t.get("manual_rank") if t.get("manual_rank") is not None
                                                               else 10_000, -t.get("score", 0)))][:3]
     next_topics += [{"topic": t["topic"], "family": FAMILY_TR.get(t["family"], t["family"])}

@@ -114,10 +114,16 @@ def parse(text: str) -> list[dict[str, str]]:
     return items
 
 
-def score_item(item: dict[str, Any], research: dict[str, Any], paused: set[str]) -> dict[str, Any]:
+def score_item(item: dict[str, Any], research: dict[str, Any], paused: set[str],
+               custom: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+    """custom = approved owner drawings (automation.drawings.active_families): a drawing made for this topic wins,
+    then built-in keywords, then the drawing's own keywords."""
+    custom = custom or {}
     q = (item.get("en", "") + " " + item.get("hook", "") + " " + item.get("why", "")).lower()
     stakes = min(1.0, 0.2 + sum(w for pat, w in STAKES if re.search(pat, q)))
-    family = next((f for f, kws in FAMILY_KEYWORDS.items() if f not in paused and any(k in q for k in kws)), "")
+    family = (next((f for f, c in custom.items() if f not in paused and item.get("id") in c.get("topic_ids", [])), "")
+              or next((f for f, kws in FAMILY_KEYWORDS.items() if f not in paused and any(k in q for k in kws)), "")
+              or next((f for f, c in custom.items() if f not in paused and any(k in q for k in c["keywords"])), ""))
     tw = _words(item.get("en", ""))
     vids = research.get("videos", [])
     top = max([v.get("signal", 0) for v in vids] or [1])
@@ -128,10 +134,25 @@ def score_item(item: dict[str, Any], research: dict[str, Any], paused: set[str])
     demand = round(100 * best["signal"] / top) if best else 50
     score = round(0.45 * stakes * 100 + 0.35 * demand + 0.20 * (100 if family else 0))
     reasons = [f"gerilim {round(stakes * 100)}", f"talep {demand}" + ("" if best else " (veri yok)"),
-               (f"çizim türü: {FAMILY_TR[family]}" if family else "çizebildiğimiz bir tür yok")]
+               (f"çizim türü: {family_tr(family, custom)}" if family else "çizebildiğimiz bir tür yok")]
     return {"stakes": round(stakes, 2), "demand": demand, "family": family, "score": score, "reasons": reasons,
             "evidence": ({"title": best["title"][:90], "views_per_day": best["views_per_day"], "url": best.get("url", "")}
                          if best else None)}
+
+
+def family_tr(family: str, custom: dict[str, dict[str, Any]] | None = None) -> str:
+    return FAMILY_TR.get(family) or ((custom or {}).get(family) or {}).get("title_tr") or family
+
+
+def _custom(studio_dir: Path) -> dict[str, dict[str, Any]]:
+    try:
+        try:
+            from automation import drawings
+        except ImportError:
+            import drawings  # type: ignore[no-redef]
+        return drawings.active_families(studio_dir)
+    except Exception:  # noqa: BLE001 - a broken drawing never blocks the topic list
+        return {}
 
 
 def _paused(studio_dir: Path) -> set[str]:
@@ -154,8 +175,9 @@ def rescore(studio_dir: Path) -> int:
     except (OSError, ValueError):
         research = {}
     paused = _paused(studio_dir)
+    custom = _custom(studio_dir)
     for t in data["topics"]:
-        s = score_item(t, research, paused)
+        s = score_item(t, research, paused, custom)
         t.update(s)
         if t["state"] in ("pending", "needs_family"):
             t["state"] = "pending" if s["family"] else "needs_family"
@@ -172,12 +194,13 @@ def add(studio_dir: Path, text: str) -> dict[str, int]:
     except (OSError, ValueError):
         pass
     paused = _paused(studio_dir)
+    custom = _custom(studio_dir)
     added = dup = 0
     for it in parse(text):
         if _norm(it["en"]) in have:
             dup += 1
             continue
-        s = score_item(it, research, paused)
+        s = score_item(it, research, paused, custom)
         data["topics"].append({"id": uuid.uuid4().hex[:8], "en": it["en"].strip()[:200], "tr": it.get("tr", "").strip()[:200],
                                "hook": it.get("hook", "")[:120], "why": it.get("why", "")[:200], **s,
                                "state": "pending" if s["family"] else "needs_family", "manual_rank": None,
@@ -222,6 +245,7 @@ def ordered(topics: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def view(studio_dir: Path) -> dict[str, Any]:
     data = load(studio_dir)
+    custom = _custom(studio_dir)
     out_q, done = [], []
     for t in ordered(data["topics"]):
         state = t["state"]
@@ -232,7 +256,7 @@ def view(studio_dir: Path) -> dict[str, Any]:
             except (OSError, ValueError):
                 pass
         row = {**t, "state": state, "state_tr": STATE_TR.get(state, state),
-               "family_tr": FAMILY_TR.get(t.get("family", ""), "")}
+               "family_tr": family_tr(t.get("family", ""), custom) if t.get("family") else ""}
         (out_q if state in ("pending", "needs_family", "producing", "waiting_budget") else done).append(row)
     current = next((r for r in out_q if r["state"] == "producing"), None) or \
         next((r for r in out_q if r["state"] == "pending"), None)

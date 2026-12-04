@@ -1,0 +1,269 @@
+"""Owner drawings: new visual families pasted from the Control Center ("Çizim ekle").
+
+The owner asks ChatGPT/Claude for ONE Python file (the contract is in automation/drawings.py PROMPT) and pastes it.
+Files live in <studio>/drawings/<id>/:
+    meta.json     written by the Control Center: family, version, owner_state (new|approved|off), approved_version
+    v<N>.py       the pasted code, version N
+    result.json   written here (worker): {version, state: rendering|preview_ready|fix_needed, message, log}
+    preview_v<N>.mp4
+
+Safety: pasted code is never imported by a process that holds API keys. Its metadata (FAMILY, MODES, ...) is read
+with ast.literal_eval; the drawing itself only runs inside sandbox.run_beats (user nobody, clean env, timeout),
+and the same static check runs again there before import.
+"""
+import ast, json, os, re, shutil, sys, time
+from pathlib import Path
+
+V2 = os.path.dirname(os.path.abspath(__file__))
+STUDIO_CODE = os.path.dirname(V2)
+STUDIO = Path(os.environ.get("BW_STUDIO_DIR", "/data/storage/studio"))
+
+ALLOWED_MODULES = {"math", "random", "colorsys"}
+BP_NAMES = {"lerp", "mix", "seg", "ease", "ease_out", "clamp01", "shade_rect", "soft_shadow", "gline", "gcircle",
+            "grect", "hatch", "dim_label", "NAVY", "LINE", "DIM", "FAINT", "ACC", "BAD", "GOOD", "WATER", "BGC", "W", "H"}
+BANNED_NAMES = {"exec", "eval", "compile", "open", "__import__", "globals", "locals", "vars", "getattr", "setattr",
+                "delattr", "input", "breakpoint", "exit", "quit", "memoryview", "help", "type", "object", "super",
+                "dir", "id", "print"}
+TAKEN = {"pressure_shape", "locks", "measuring", "elevator", "plumbing", "engine", "gears", "stapler", "seatbelt",
+         "drain_trap", "tape_hook", "airplane", "window", "panel", "compare", "vessel", "crack_stop", "lock_intro",
+         "lock_pins", "lock_turn", "elev_shaft", "elev_governor", "elev_brake", "stat", "year", "none"}
+TOP_LEVEL = (ast.Import, ast.ImportFrom, ast.Assign, ast.AnnAssign, ast.FunctionDef, ast.ClassDef, ast.Expr)
+
+
+def check_source(src):
+    """Static check of a pasted drawing. Returns (meta, problems); problems are short English sentences that are
+    pasted back to the AI as they are. Keep in sync with automation/drawings.py (a test compares both)."""
+    problems = []
+    if len(src) > 60_000:
+        return None, ["The file is too long (max 60 000 characters)."]
+    try:
+        tree = ast.parse(src)
+    except SyntaxError as e:
+        return None, [f"Python syntax error on line {e.lineno}: {e.msg}."]
+    for node in tree.body:
+        if not isinstance(node, TOP_LEVEL):
+            problems.append(f"Line {node.lineno}: only imports, constants, functions and classes may be at top level.")
+        elif isinstance(node, ast.Expr) and not (isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)):
+            problems.append(f"Line {node.lineno}: do not run code at top level; put it inside draw().")
+    for node in ast.walk(tree):
+        line = getattr(node, "lineno", "?")
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if a.name not in ALLOWED_MODULES:
+                    problems.append(f"Line {line}: 'import {a.name}' is not allowed. Only math, random, colorsys and bp.")
+        elif isinstance(node, ast.ImportFrom):
+            if node.level or (node.module != "bp" and node.module not in ALLOWED_MODULES):
+                problems.append(f"Line {line}: 'from {node.module} import' is not allowed. Only math, random, colorsys and bp.")
+            elif node.module == "bp":
+                for a in node.names:
+                    if a.name not in BP_NAMES:
+                        problems.append(f"Line {line}: 'from bp import {a.name}' is not allowed. Allowed names: "
+                                        + ", ".join(sorted(BP_NAMES)) + ".")
+        elif isinstance(node, ast.Attribute) and node.attr.startswith("_"):
+            problems.append(f"Line {line}: attributes starting with '_' ({node.attr}) are not allowed.")
+        elif isinstance(node, ast.Name) and (node.id.startswith("__") or node.id in BANNED_NAMES):
+            problems.append(f"Line {line}: '{node.id}' is not allowed.")
+        elif isinstance(node, (ast.AsyncFunctionDef, ast.Await, ast.AsyncFor, ast.AsyncWith, ast.Global, ast.Nonlocal)):
+            problems.append(f"Line {line}: async code and global/nonlocal are not allowed.")
+    meta = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
+                and node.targets[0].id in ("FAMILY", "TITLE_TR", "KEYWORDS", "MODES", "DRAWS"):
+            try:
+                meta[node.targets[0].id] = ast.literal_eval(node.value)
+            except ValueError:
+                problems.append(f"Line {node.lineno}: {node.targets[0].id} must be a plain value (text, list or dict).")
+    fam = meta.get("FAMILY")
+    if not (isinstance(fam, str) and re.fullmatch(r"[a-z][a-z0-9_]{2,23}", fam)):
+        problems.append("FAMILY must be a short lowercase name like \"airbag\" (letters, digits, _).")
+    elif fam in TAKEN:
+        problems.append(f"FAMILY \"{fam}\" is already used by a built-in drawing; pick another name.")
+    if not (isinstance(meta.get("TITLE_TR"), str) and 0 < len(meta["TITLE_TR"]) <= 40):
+        problems.append("TITLE_TR must be a Turkish name of up to 40 characters, e.g. \"Hava yastığı\".")
+    kws = meta.get("KEYWORDS")
+    if not (isinstance(kws, (list, tuple)) and 1 <= len(kws) <= 20 and all(isinstance(k, str) and 2 < len(k) <= 40 for k in kws)):
+        problems.append("KEYWORDS must be a list of 1-20 short English words or phrases found in topic titles.")
+    modes = meta.get("MODES")
+    if not (isinstance(modes, dict) and 2 <= len(modes) <= 7):
+        problems.append("MODES must be a dict with 2-7 entries: {\"hook\": \"...\", \"other_mode\": \"...\"}.")
+    else:
+        if "hook" not in modes:
+            problems.append("MODES must contain \"hook\": the dramatic first 2 seconds.")
+        for k, v in modes.items():
+            if not (isinstance(k, str) and re.fullmatch(r"[a-z][a-z0-9_]{1,15}", k) and isinstance(v, str) and 0 < len(v) <= 200):
+                problems.append(f"MODES entry {k!r} must be a lowercase name with a description of up to 200 characters.")
+    if not (isinstance(meta.get("DRAWS"), str) and 10 <= len(meta["DRAWS"]) <= 400):
+        problems.append("DRAWS must be one English sentence (10-400 chars) saying exactly what the drawing shows.")
+    draw = next((n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "draw"), None)
+    if draw is None:
+        problems.append("The file must define draw(dr, mode, t, event).")
+    elif len(draw.args.args) != 4:
+        problems.append("draw must take exactly 4 arguments: draw(dr, mode, t, event).")
+    return meta, list(dict.fromkeys(problems))
+
+
+# ------------------------------------------------------------------ registry (shared files with the Control Center)
+
+def root(studio=None):
+    return Path(studio or STUDIO) / "drawings"
+
+
+def _read(p, default=None):
+    try:
+        return json.loads(Path(p).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def _write(p, data):
+    p = Path(p)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(p)
+
+
+def all_meta(studio=None):
+    out = []
+    r = root(studio)
+    if r.is_dir():
+        for d in sorted(r.iterdir()):
+            m = _read(d / "meta.json")
+            if isinstance(m, dict) and m.get("id") == d.name:
+                out.append(m)
+    return out
+
+
+def catalog_line(fam, meta):
+    modes = " | ".join(f"\"{k}\" ({v})" for k, v in meta["MODES"].items())
+    return (f"- {fam}: {fam.upper()} family (owner drawing: {meta['DRAWS']}) {{mode: {modes}, event_line: int "
+            "(line of this chapter where the key moment happens)}. Open with mode \"hook\" (HOOK ONLY); "
+            "every chapter uses this beat with a different mode.\n")
+
+
+def active(studio=None):
+    """Approved owner drawings: [{family, title_tr, keywords, modes, draws, path, catalog}]. Never imports code."""
+    out, seen = [], set()
+    for m in all_meta(studio):
+        if m.get("owner_state") != "approved" or not m.get("approved_version"):
+            continue
+        p = root(studio) / m["id"] / f"v{m['approved_version']}.py"
+        try:
+            meta, problems = check_source(p.read_text(encoding="utf-8"))
+        except OSError:
+            continue
+        if problems or meta["FAMILY"] in seen:
+            continue
+        seen.add(meta["FAMILY"])
+        out.append({"id": m["id"], "family": meta["FAMILY"], "title_tr": meta["TITLE_TR"],
+                    "keywords": [k.lower() for k in meta["KEYWORDS"]], "modes": dict(meta["MODES"]),
+                    "draws": meta["DRAWS"], "path": str(p), "catalog": catalog_line(meta["FAMILY"], meta)})
+    return out
+
+
+def files_for(family, studio=None):
+    """Code files the beats engine needs for this storyboard family ([] for built-in families)."""
+    return [(a["family"], a["path"]) for a in active(studio) if a["family"] == family]
+
+
+# ------------------------------------------------------------------ beats-engine side (runs inside the sandbox)
+
+def load_into(beats, seg, directory):
+    """Import every checked drawing in `directory` and register it as a beat. Called by beats.py in the sandbox."""
+    import importlib.util
+    for n in sorted(os.listdir(directory)):
+        if not n.endswith(".py"):
+            continue
+        src = open(os.path.join(directory, n), encoding="utf-8").read()
+        meta, problems = check_source(src)
+        if problems:
+            raise SystemExit("drawing rejected: " + "; ".join(problems))
+        spec = importlib.util.spec_from_file_location(f"owner_drawing_{meta['FAMILY']}", os.path.join(directory, n))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        beats[meta["FAMILY"]] = _beat(mod, seg)
+
+
+def _beat(mod, seg):
+    def fn(dr, lt, b, c):
+        mode = b.get("mode", "hook")
+        res = mod.draw(dr, mode, lt, c.ev(b)) or {}
+        if not isinstance(res, dict):
+            res = {}
+        cam = res.get("cam")
+        if not (isinstance(cam, (tuple, list)) and len(cam) == 3):
+            res["cam"] = (1.0 + 0.05 * seg(lt, 0, c.dur), 540, 960)  # slow push: never a static frame
+        return res
+    return fn
+
+
+# ------------------------------------------------------------------ preview (worker side)
+
+def preview_storyboard(meta):
+    fam = meta["FAMILY"]
+    modes = ["hook"] + [m for m in meta["MODES"] if m != "hook"]
+    chapters = []
+    for i, mode in enumerate(modes[:7]):
+        chapters.append({"chip": "" if i == 0 else f"MODE {i + 1}/{len(modes)}", "title": mode.upper()[:22],
+                         "accent": [mode.upper()[:22]],
+                         "lines": [f"Preview: {mode.replace('_', ' ')}.", " ".join(meta["MODES"][mode].split()[:10])],
+                         "beat": {"type": fam, "mode": mode, "event_line": 0}})
+    return {"topic_label": fam.upper()[:18], "family": fam, "chapters": chapters,
+            "closer": {"title": meta["TITLE_TR"].upper()[:22], "accent": [], "line": "End of the drawing preview.",
+                       "beat": dict(chapters[-1]["beat"])}}
+
+
+def render_preview(did, studio=None, timeout=900):
+    """Render a short silent preview of the current version (one chapter per mode) in the sandbox."""
+    d = root(studio) / did
+    m = _read(d / "meta.json", {}) or {}
+    v = int(m.get("version") or 0)
+    res = {"version": v, "at": time.time()}
+    try:
+        src = (d / f"v{v}.py").read_text(encoding="utf-8")
+    except OSError:
+        _write(d / "result.json", {**res, "state": "fix_needed", "message": "code file missing"})
+        return False
+    meta, problems = check_source(src)
+    if problems:
+        _write(d / "result.json", {**res, "state": "fix_needed", "message": " ".join(problems[:8])})
+        return False
+    _write(d / "result.json", {**res, "state": "rendering", "message": ""})
+    sys.path.insert(0, STUDIO_CODE)
+    import timeline, sandbox
+    sb = preview_storyboard(meta)
+    nlines = sum(len(c["lines"]) for c in sb["chapters"]) + 1
+    tl = timeline.build(sb, [2.0] * (nlines - 1) + [1.5])
+    job = d / f"work_v{v}"
+    shutil.rmtree(job, ignore_errors=True)
+    job.mkdir()
+    (job / "storyboard.json").write_text(json.dumps(sb), encoding="utf-8")
+    (job / "timeline.json").write_text(json.dumps(tl), encoding="utf-8")
+    code = job / "code.py"
+    code.write_text(src, encoding="utf-8")
+    ok, log = sandbox.run_beats(str(job), str(job / "storyboard.json"), str(job / "timeline.json"),
+                                [(meta["FAMILY"], str(code))], timeout=timeout)
+    if ok and (job / "video_sfx.mp4").is_file():
+        shutil.move(str(job / "video_sfx.mp4"), str(d / f"preview_v{v}.mp4"))
+        _write(d / "result.json", {**res, "state": "preview_ready", "message": "", "seconds": tl["duration"]})
+    else:
+        tail = "\n".join(l for l in (log or "").splitlines() if l.strip())[-1500:]
+        _write(d / "result.json", {**res, "state": "fix_needed", "message": "The drawing crashed while rendering.",
+                                   "log": tail})
+    shutil.rmtree(job, ignore_errors=True)
+    return ok
+
+
+def process_pending(studio=None, on_start=None):
+    """Worker hook: render previews for new pasted versions (free, no API). Returns how many were rendered."""
+    n = 0
+    for m in all_meta(studio):
+        if m.get("owner_state") == "deleted":
+            continue
+        r = _read(root(studio) / m["id"] / "result.json", {}) or {}
+        if int(r.get("version") or -1) != int(m.get("version") or 0) or (
+                r.get("state") == "rendering" and time.time() - float(r.get("at") or 0) > 3600):
+            if on_start:
+                on_start(m.get("family") or m["id"])
+            render_preview(m["id"], studio)
+            n += 1
+    return n

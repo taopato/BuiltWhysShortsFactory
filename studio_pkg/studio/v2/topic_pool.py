@@ -39,6 +39,11 @@ FAMILIES = {  # exactly what the beat library draws; anything else is "none" (wi
     "plumbing": "ONLY: sink drain with a cut-away U-bend trap, water flowing through it, the water left in the bend "
                 "sealing sewer gas out. NOT drawn: toilets' tanks/flush valves, pumps, pipes in walls, water heaters",
 }
+try:  # owner drawings approved in the Control Center
+    from custom_families import active as _active_custom
+    FAMILIES.update({c["family"]: "ONLY: " + c["draws"] for c in _active_custom()})
+except Exception:  # noqa: BLE001
+    pass
 MIN_SCORE = 55
 PER_FAMILY = 2      # our families are narrow: more than 2 ideas per family are the same video reworded
 MADE_FAMILY_PENALTY = 35

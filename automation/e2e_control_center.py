@@ -149,6 +149,42 @@ def main() -> int:
             check(f"topic action {action}", r.status_code == 200, f"{r.status_code} {r.text[:120]}")
     get("/assets/topics.js")
     get("/assets/simple.js")
+    get("/assets/drawings.js")
+    # owner drawings ("Çizim ekle") on the same temporary studio dir
+    import json as _json
+    import automation.drawings as dw
+    real = {k: getattr(dw, k) for k in ("view", "add", "act", "preview_path")}
+    dw.view = lambda _d: real["view"](tdir)
+    dw.add = lambda _d, *a: real["add"](tdir, *a)
+    dw.act = lambda _d, *a: real["act"](tdir, *a)
+    dw.preview_path = lambda _d, did: real["preview_path"](tdir, did)
+    real_add(tdir, "Why does a fuse blow before your house burns? | Sigorta neden atar?")
+    r = c.post("/api/studio/drawings/prompt", json={"topic_ids": [t["id"] for t in ot.load(tdir)["topics"]]})
+    check("drawing prompt", r.status_code == 200 and "def draw(dr, mode, t, event)" in r.json().get("prompt", ""),
+          f"{r.status_code} {r.text[:120]}")
+    r = c.post("/api/studio/drawings", json={"text": "Here:\n```python\n" + dw.EXAMPLE + "```", "topic_ids": []})
+    ok = r.status_code == 200 and r.json().get("ok") and not r.json().get("problems")
+    check("paste a drawing", ok, f"{r.status_code} {r.text[:160]}")
+    r2 = c.post("/api/studio/drawings", json={"text": "import os\n" + dw.EXAMPLE})
+    check("unsafe drawing rejected with a fix prompt", r2.status_code == 200 and r2.json().get("problems"), r2.text[:160])
+    if ok:
+        did = r.json()["id"]
+        rows = {x["id"]: x for x in c.get("/api/studio/drawings").json()["drawings"]}
+        check("drawing waits for the studio preview", rows[did]["state"] == "checking", rows[did]["state"])
+        d = tdir / "drawings" / did
+        (d / "preview_v1.mp4").write_bytes(b"\0\0\0\x18ftypmp42")
+        (d / "result.json").write_text(_json.dumps({"version": 1, "state": "preview_ready"}), encoding="utf-8")
+        r = c.get(f"/api/studio/drawings/{did}/preview")
+        check("GET drawing preview video", r.status_code == 200 and r.headers["content-type"] == "video/mp4", str(r.status_code))
+        r = c.post(f"/api/studio/drawings/{did}", json={"action": "approve"})
+        check("approve drawing", r.status_code == 200 and r.json().get("state") == "active", f"{r.status_code} {r.text[:120]}")
+        fuse = [t for t in ot.load(tdir)["topics"] if "fuse" in t["en"]][0]
+        check("waiting topic moves into production", fuse["state"] == "pending" and fuse["family"] == "fuse", str(fuse))
+        for action, code in (("fix", 200), ("off", 200), ("on", 200), ("explode", 400), ("delete", 200)):
+            r = c.post(f"/api/studio/drawings/{did}", json={"action": action, "note": "bigger"})
+            check(f"drawing action {action}", r.status_code == code, f"{r.status_code} {r.text[:120]}")
+    for k, v in real.items():
+        setattr(dw, k, v)
     shutil.rmtree(tmp, ignore_errors=True)
     return report()
 
