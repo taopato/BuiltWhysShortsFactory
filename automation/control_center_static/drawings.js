@@ -67,11 +67,33 @@
     const d = await api('/api/studio/drawings');
     if (!open) return;
     if (!d.waiting.some(t => t.id === chosen)) chosen = d.waiting.length ? d.waiting[0].id : null;
-    let h = `<button class="sh-back" data-go="home">← Ana sayfa</button><div class="sh-hello" id="dwPage">🎨 Çizim ekle</div>`
-      + `<p class="sh-status">Bazı konuların videosu yapılamıyor çünkü çizimi yok. Çizimi ChatGPT veya Claude'a ücretsiz yaptır, buraya yapıştır. Ben kontrol edip sana kısa bir önizleme videosu gösteririm.</p>`;
     const mine = d.drawings;
-    if (mine.length) h += `<div class="sh-hello" style="font-size:1.2rem">Çizimlerim</div>` + mine.map(card).join('');
-    h += `<div class="sh-hello" style="font-size:1.2rem;margin-top:10px">Yeni çizim yap</div>`;
+    const by = s => mine.filter(x => s.includes(x.state));
+    const decide = by(['preview_ready']), fix = by(['fix_needed']), busy = by(['checking', 'rendering']);
+    const done = by(['active', 'off']), used = by(['active']);
+    const need = d.waiting.length;
+    let todo;  // ONE clear next step, most urgent first
+    if (decide.length) todo = `👀 <b>${decide.length} çizimin önizlemesi hazır.</b> Aşağıda videoyu izle: beğenirsen <b>✅ Güzel, kullan</b>, beğenmezsen <b>✏️ Düzelt</b>.`;
+    else if (fix.length) todo = `🛠 <b>${fix.length} çizim düzeltme bekliyor.</b> Aşağıdaki düzeltme istemini kopyala, aynı sohbete yapıştır, gelen cevabı geri yapıştır.`;
+    else if (busy.length) todo = `⏳ <b>Bekle:</b> ${busy.length} çizim kontrol ediliyor / önizlemesi çiziliyor. Birkaç dakika sonra bu sayfa kendini yenileyecek.`
+      + (need ? ` İstersen bu sırada aşağıdan yeni çizim de yapabilirsin.` : '');
+    else if (need) todo = `✏️ <b>${need} konunun çizimi yok.</b> O konuların videosu çizim gelene kadar yapılamaz. Aşağıdaki 3 adımla yeni çizim yap.`;
+    else todo = `🎉 <b>Her şey tamam.</b> Senden beklenen bir şey yok. Yeni konu eklersen ve çizimi yoksa burada sana söylerim.`;
+    const box = (n, label, color) => `<div style="flex:1;min-width:120px;border-radius:14px;padding:10px;background:rgba(255,255,255,.04);border:1px solid ${color}">`
+      + `<div style="font-size:1.6rem;font-weight:800">${n}</div><div class="dw-small">${label}</div></div>`;
+    let h = `<button class="sh-back" data-go="home">← Ana sayfa</button><div class="sh-hello" id="dwPage">🎨 Çizimler</div>`
+      + `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 12px">`
+      + box(used.length, 'çizim kullanılıyor ✅', 'rgba(80,225,150,.45)')
+      + box(decide.length + fix.length, 'çizim senin kararını bekliyor', (decide.length + fix.length) ? 'rgba(255,197,61,.7)' : 'rgba(255,255,255,.1)')
+      + box(busy.length, 'çizim hazırlanıyor', 'rgba(255,255,255,.1)')
+      + box(need, 'konu çizim bekliyor', need ? 'rgba(255,92,92,.5)' : 'rgba(255,255,255,.1)') + `</div>`
+      + `<div class="dw-step" style="border-color:rgba(255,197,61,.5)"><h3>👉 Şimdi ne yapmalısın?</h3><p style="margin:0;font-size:1.05rem">${todo}</p></div>`;
+    if (decide.length || fix.length) h += `<div class="sh-hello" style="font-size:1.2rem">Senin kararını bekleyenler</div>` + decide.concat(fix).map(card).join('');
+    if (busy.length) h += `<div class="sh-hello" style="font-size:1.2rem">Hazırlananlar (bir şey yapmana gerek yok)</div>` + busy.map(card).join('');
+    if (done.length) h += `<details style="margin:6px 0 14px"><summary style="cursor:pointer;font-size:1.05rem">✅ Onayladığın çizimler (${done.length}) — görmek için tıkla</summary>`
+      + done.map(card).join('') + `</details>`;
+    h += `<div class="sh-hello" style="font-size:1.2rem;margin-top:10px">Yeni çizim yap</div>`
+      + `<p class="dw-small">Çizimi Claude veya ChatGPT'ye ücretsiz yaptırırsın, buraya yapıştırırsın. Ben kontrol edip kısa bir önizleme videosu gösteririm; sen onaylayınca o konuların videoları üretilir.</p>`;
     if (!d.waiting.length) {
       h += `<p class="sh-status">🎉 Çizim bekleyen konu yok. Önce "💡 Konu ekle" ile konu ekleyebilirsin.</p>`;
     } else {

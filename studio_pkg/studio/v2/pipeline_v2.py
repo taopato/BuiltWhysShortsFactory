@@ -302,12 +302,15 @@ def step_storyboard(job, topic):
     if sb.get("error"):
         raise ValueError(f"model says topic does not fit the beats: {sb['error']}")
     sb, probs = _fix_length(sb)  # free: no repair call when the narration is only a little long
-    if probs:
-        sb = _model_json(job, "repair", llm.ask(P.REPAIR, json.dumps({"problems": probs, "storyboard": sb}),
-                                                 max_tokens=3200, job=job, step="repair"))
+    for attempt in (1, 2):  # at most two paid repairs; free fixes run after each
+        if not probs:
+            break
+        sb = _model_json(job, "repair" if attempt == 1 else "repair2",
+                         llm.ask(P.REPAIR, json.dumps({"problems": probs, "storyboard": sb}),
+                                 max_tokens=3200, job=job, step="repair" if attempt == 1 else "repair2"))
         sb, probs = _fix_length(sb)
-        if probs:
-            raise ValueError("storyboard invalid after repair: " + "; ".join(probs[:5]))
+    if probs:
+        raise ValueError("storyboard invalid after repair: " + "; ".join(probs[:5]))
     if os.environ.get("BW_POOL_META"):  # measured demand from the topic pool travels with the video (ranking)
         try:
             sb["pool"] = json.loads(os.environ["BW_POOL_META"])
@@ -371,22 +374,70 @@ def step_factcheck(job, sb):
     def diagnostic(filename, value):
         Path(job, filename).write_text(json.dumps(value, indent=2), encoding="utf-8")
 
-    fc = check(sb, "factcheck")
+    def clean(r):  # "ok" is decided by the fix lists (and any free-form issues), not by the model's own flag
+        r = r if isinstance(r, dict) else {"issues": ["unreadable fact-check answer"]}
+        r["ok"] = not any(r.get(k) for k in ("line_fixes", "claim_fixes", "label_fixes", "issues"))
+        return r
+
+    fc = clean(check(sb, "factcheck"))
     diagnostic("factcheck.first.json", fc)
-    if fc.get("ok") is not True:
+    if not fc["ok"]:
         try:
-            revised = apply_narration_edits(sb, fc.get("edits"))
+            revised = apply_factcheck_fixes(sb, fc)
         except ValueError as exc:
             diagnostic("factcheck.json.failed", {"ok": False, "reason": str(exc), "review": fc})
             raise
-        fc = check(revised, "factcheck2")
-        if fc.get("ok") is not True:
+        fc = clean(check(revised, "factcheck2"))
+        if not fc["ok"]:
             diagnostic("factcheck.json.failed", fc)
-            raise ValueError("fact-check failed after one narration patch")
+            raise ValueError("fact-check still found errors after the fixes")
         sb = revised
         diagnostic("storyboard.json", sb)
     diagnostic("factcheck.json", fc)
     return sb
+
+
+def apply_factcheck_fixes(sb, fc):
+    """Apply the fact-checker's corrections: narration lines (max 6), claim texts (keep URLs), on-screen labels.
+    The result must still pass validate (free title/length fixes allowed)."""
+    if not any(fc.get(k) for k in ("line_fixes", "claim_fixes", "label_fixes")):
+        raise ValueError("fact-check found problems it could not fix")
+    candidate = copy.deepcopy(sb)
+    refs = [(ch["lines"], i) for ch in candidate["chapters"] for i in range(len(ch["lines"]))]
+    refs.append((candidate["closer"], "line"))
+    lines = [f for f in fc.get("line_fixes") or [] if isinstance(f, dict)]
+    if len(lines) > 6:
+        raise ValueError("fact-check found too many wrong lines (more than 6)")
+    for f in lines:
+        i, text = f.get("index"), f.get("text")
+        if type(i) is not int or not 0 <= i < len(refs) or not isinstance(text, str) or not text.strip() \
+                or len(text) > 250 or "\n" in text:
+            raise ValueError("invalid fact-check line fix")
+        target, key = refs[i]
+        target[key] = text.strip()
+    for f in fc.get("claim_fixes") or []:
+        i, text = (f or {}).get("index"), (f or {}).get("text")
+        if type(i) is not int or not 0 <= i < len(candidate.get("claims", [])) or not isinstance(text, str) \
+                or not text.strip():
+            raise ValueError("invalid fact-check claim fix")
+        candidate["claims"][i]["text"] = text.strip()[:300]
+
+    def relabel(node, old, new):
+        if isinstance(node, dict):
+            return {k: relabel(v, old, new) for k, v in node.items()}
+        if isinstance(node, list):
+            return [relabel(v, old, new) for v in node]
+        return new if isinstance(node, str) and node.strip().upper() == old else node
+
+    for f in fc.get("label_fixes") or []:
+        old, new = str((f or {}).get("old", "")).strip().upper(), str((f or {}).get("new", "")).strip().upper()
+        if old and new:
+            for ch in candidate["chapters"]:
+                ch["beat"] = relabel(ch.get("beat"), old, new[:26])
+    candidate, problems = _fix_length(candidate)
+    if problems:
+        raise ValueError("fact-check fixes broke the storyboard: " + "; ".join(problems[:4]))
+    return candidate
 
 
 def apply_narration_edits(sb, edits):
