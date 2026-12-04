@@ -88,6 +88,17 @@ class StudioProgressTests(unittest.TestCase):
         snap = snapshot(self.studio, self.now)
         self.assertIn("“Why portholes are round” videosu hazırlanıyor: Seslendirme (2/7)", snap["headline"])
 
+    def test_api_budget_estimate_and_out_of_credit(self):
+        from automation.studio_progress import api_budget
+        (self.studio / "api_usage.jsonl").write_text(
+            json.dumps({"day": "2026-12-03", "usd": 0.2}) + "\n" + json.dumps({"day": "2026-12-04", "usd": 0.04}) + "\n",
+            encoding="utf-8")
+        b = api_budget(self.studio, 5.0, 1.06, 4.0)
+        self.assertEqual(b["remaining_est"], 3.70)
+        self.assertEqual(b["state"], "unknown")
+        write(self.studio / "api_status.json", {"state": "out_of_credit", "message": "credit balance is too low"})
+        self.assertEqual(api_budget(self.studio, 5.0, 1.06, 4.0)["state"], "out_of_credit")
+
 
 if __name__ == "__main__":
     unittest.main()

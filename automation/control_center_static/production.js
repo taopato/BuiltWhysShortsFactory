@@ -107,6 +107,17 @@
       html += `<div class="sp-next"><span class="sp-muted">Sıradaki konular</span><ol>${d.next_topics.map(t =>
         `<li>${e(t.topic)} <span class="sp-muted">· ${e(t.family)}</span></li>`).join('')}</ol></div>`;
     }
+    const apiInfo = d.api || {};
+    if (apiInfo.prepaid) {
+      const out = apiInfo.state === 'out_of_credit';
+      const pct = Math.max(0, Math.min(100, Math.round(100 * apiInfo.remaining_est / apiInfo.prepaid)));
+      html += `<div class="sp-stock" style="margin-top:12px"><span>Claude API kredisi (tahmini)</span>`
+        + `<b class="${out ? 'sp-bad' : pct < 20 ? 'sp-wait' : ''}">${out ? 'BİTTİ' : '$' + Number(apiInfo.remaining_est).toFixed(2) + ' / $' + Number(apiInfo.prepaid).toFixed(0)}</b>`
+        + `<small class="sp-muted">bu ay $${Number(apiInfo.spent_month).toFixed(3)} · aylık tavan $${Number(apiInfo.month_cap).toFixed(0)}</small></div>`
+        + `<div class="sp-bar"><i style="width:${out ? 0 : pct}%;${out ? '' : pct < 20 ? 'background:#ffc53d' : ''}"></i></div>`;
+      if (out) html += `<p class="sp-bad" style="margin:6px 0 0">Claude API kredisi bitti. console.anthropic.com → Billing'den yükleyin. O zamana kadar viral konu senaryoları ve revizyonlar duruyor; hazır şablonlar ücretsiz üretilmeye devam ediyor.</p>`;
+      else if (apiInfo.state === 'auth_error') html += `<p class="sp-bad" style="margin:6px 0 0">Claude API anahtarı reddedildi; anahtarın süresi dolmuş olabilir.</p>`;
+    }
     html += `</div><details class="sp-details"><summary>Ayrıntılar</summary>`;
     html += busy ? d.active.map(jobCard).join('') : '';
     if (d.revisions.length) {
@@ -147,8 +158,7 @@
       html += `<div class="sp-sub"><h4>Viral ama henüz çizemediğimiz konular</h4>${pool.wishlist.map(w =>
         `<div class="sp-row"><span>${e(w.family)} <span class="sp-muted">· ör. ${e(w.example)}</span></span><b class="sp-wait">talep ${w.demand}</b></div>`).join('')}</div>`;
     }
-    const spent = (d.worker && d.worker.spent) || {};
-    html += `<p class="sp-muted" style="margin-top:10px;font-size:.8rem">Bu ay Claude harcaması: $${Number(spent.month || 0).toFixed(3)}</p>`;
+    html += `<p class="sp-muted" style="margin-top:10px;font-size:.8rem">Formül: viral tahmini = açılış %35 + konu %25 + tempo %20 + süre %20</p>`;
     html += `</details>`;
     const open = box.querySelector('details.sp-details')?.open;  // keep "Ayrıntılar" open across refreshes
     box.innerHTML = html;

@@ -56,7 +56,7 @@ class TopicPoolTests(unittest.TestCase):
         (self.studio / "research" / "latest.json").write_text(json.dumps(research), encoding="utf-8")
         self.ideas = {"topics": [
             {"topic": "Why don't elevators fall when cables snap?", "family": "elevator", "fit": 0.95, "stakes": 0.9, "evidence": ["e1"]},
-            {"topic": "How does a key lift lock pins?", "family": "locks", "fit": 0.9, "stakes": 0.7, "evidence": ["l1"]},
+            {"topic": "How does a key lift lock pins?", "family": "locks", "fit": 0.9, "stakes": 0.85, "evidence": ["l1"]},
             {"topic": "Why does a seatbelt lock when you yank it?", "family": "none", "fit": 0,
              "needed_family": "seatbelt retractor", "stakes": 0.9, "evidence": ["s1"]},
             {"topic": "Invented topic with no evidence", "family": "locks", "fit": 1, "evidence": ["nope"]}]}
@@ -116,7 +116,7 @@ class TopicPoolTests(unittest.TestCase):
         self.assertEqual(sum(1 for t in pool["topics"] if t["family"] == "elevator"), 1)  # near-duplicate merged
         for i in range(4):
             self.ideas["topics"].append({"topic": f"Elevator angle number {i} about ropes {i}x", "family": "elevator",
-                                         "fit": 0.9, "stakes": 0.8, "evidence": ["e1"]})
+                                         "fit": 0.9, "stakes": 0.85, "evidence": ["e1"]})
         pool = self.build(force=True)
         self.assertLessEqual(sum(1 for t in pool["topics"] if t["family"] == "elevator"), 2)
 

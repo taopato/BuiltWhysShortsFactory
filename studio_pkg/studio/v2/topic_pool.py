@@ -43,7 +43,7 @@ MIN_SCORE = 55
 PER_FAMILY = 2      # our families are narrow: more than 2 ideas per family are the same video reworded
 MADE_FAMILY_PENALTY = 35
 MIN_FIT = 0.6
-MIN_STAKES = 0.65  # owner 2026-12-04: fear/tension topics only (seatbelt in a crash yes; gears/stapler no)
+MIN_STAKES = 0.8  # owner 2026-12-04: only real fear/tension (seatbelt in a crash yes; gears/stapler no)
 
 POOL_PROMPT = """You turn trending YouTube Shorts titles into topic ideas for BuiltWhys (English Shorts explaining why
 everyday things are built the way they are, animated as technical drawings). Use ONLY the evidence given.

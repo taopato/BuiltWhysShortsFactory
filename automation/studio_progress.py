@@ -89,7 +89,29 @@ def job_view(job_dir: Path, now: float) -> dict[str, Any]:
     }
 
 
-def snapshot(studio_dir: Path, now: float | None = None, stock: dict[str, int] | None = None) -> dict[str, Any]:
+def api_budget(studio_dir: Path, prepaid: float, before_ledger: float, month_cap: float) -> dict[str, Any]:
+    """Estimated Claude API credit left: prepaid pack - spend before the ledger existed - ledger spend."""
+    import datetime as _dt
+    rows = []
+    try:
+        for line in (studio_dir / "api_usage.jsonl").read_text(encoding="utf-8").splitlines():
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                pass
+    except OSError:
+        pass
+    month = _dt.date.today().isoformat()[:7]
+    ledger = sum(float(r.get("usd", 0)) for r in rows)
+    status = _read(studio_dir / "api_status.json", {}) or {}
+    return {"prepaid": prepaid, "spent_total": round(before_ledger + ledger, 4), "spent_ledger": round(ledger, 4),
+            "spent_month": round(sum(float(r.get("usd", 0)) for r in rows if str(r.get("day", ""))[:7] == month), 4),
+            "month_cap": month_cap, "remaining_est": round(max(0.0, prepaid - before_ledger - ledger), 2),
+            "state": status.get("state", "unknown"), "state_at": status.get("at", ""), "message": status.get("message", "")}
+
+
+def snapshot(studio_dir: Path, now: float | None = None, stock: dict[str, int] | None = None,
+             api: dict[str, Any] | None = None) -> dict[str, Any]:
     now = now or time.time()
     hb = _read(studio_dir / "studio_heartbeat.json", {}) or {}
     jobs_dir = studio_dir / "jobs"
@@ -126,7 +148,7 @@ def snapshot(studio_dir: Path, now: float | None = None, stock: dict[str, int] |
     next_topics = [{"topic": t["topic"], "family": FAMILY_TR.get(t["family"], t["family"])}
                    for t in pool.get("topics", []) if t.get("state") == "pending"][:3]
     return {
-        "headline": headline, "next_topics": next_topics, "stock": stock or {},
+        "headline": headline, "next_topics": next_topics, "stock": stock or {}, "api": api or {},
         "pool": pool_view,
         "worker": {"state": hb.get("state", "unknown"), "label": WORKER.get(hb.get("state", ""), "Bilinmiyor"),
                    "reason": hb.get("reason", ""), "updated": hb.get("ts", ""), "spent": hb.get("spent", {})},

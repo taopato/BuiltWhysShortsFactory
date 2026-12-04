@@ -75,6 +75,17 @@ def _log(model, usage, job, step):
     return usd
 
 
+def _api_status(state, message=""):
+    """Last known state of the Claude API account, shown in the Control Center (ok / out_of_credit / auth_error)."""
+    try:
+        p = os.path.join(os.path.dirname(LEDGER), "api_status.json")
+        with open(p + ".tmp", "w") as fh:
+            json.dump({"state": state, "message": message[:300], "at": datetime.datetime.utcnow().isoformat() + "Z"}, fh)
+        os.replace(p + ".tmp", p)
+    except OSError:
+        pass
+
+
 def ask(system, user, model=None, max_tokens=1800, job="-", step="-"):
     """One call, no hidden retries on content. Returns text."""
     import anthropic
@@ -91,12 +102,19 @@ def ask(system, user, model=None, max_tokens=1800, job="-", step="-"):
                 messages=[{"role": "user", "content": user}],
                 output_config={"effort": "low"}, thinking=thinking)
             _log(model, r.usage, job, step)
+            _api_status("ok")
             if r.stop_reason == "max_tokens":
                 raise RuntimeError(f"{step}: output cut at max_tokens={max_tokens}")
             return "".join(b.text for b in r.content if getattr(b, "type", "") == "text")
         except (anthropic.RateLimitError, anthropic.APIConnectionError):
             time.sleep(15 * (attempt + 1))
         except anthropic.APIStatusError as e:
+            text = str(getattr(e, "message", "") or e)
+            if "credit balance" in text.lower() or "billing" in text.lower():
+                _api_status("out_of_credit", text)
+                raise BudgetStop("Claude API credit is used up; top up at console.anthropic.com") from e
+            if e.status_code in (401, 403):
+                _api_status("auth_error", text)
             if e.status_code >= 500 and attempt < 2:
                 time.sleep(10)
                 continue

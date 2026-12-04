@@ -822,6 +822,8 @@ def studio_progress() -> dict[str, Any]:
             "AND status IN ('pending_review','approved') "
             "AND replace(manifest_path, char(92), '/') LIKE '%/studio/jobs/%' ORDER BY candidate_score DESC").fetchall()
         target = int(data.setting("studio_stock_target", "25") or 25)
+        prepaid = float(data.setting("studio_api_prepaid_usd", "5.00") or 5)
+        before = float(data.setting("studio_api_spent_before_ledger_usd", "1.06") or 0)
     items = []
     for r in rows:
         try:
@@ -832,4 +834,6 @@ def studio_progress() -> dict[str, Any]:
                       "good": (viral.get("good") or [])[:1], "bad": (viral.get("bad") or [])[:2]})
     stock = {"ready": len(rows), "approved": sum(1 for r in rows if r[0] == "approved"), "target": target,
              "items": items[:12]}
-    return studio_snapshot(ROOT / "storage" / "studio", stock=stock)
+    from automation.studio_progress import api_budget
+    api_info = api_budget(ROOT / "storage" / "studio", prepaid, before, 4.0)
+    return studio_snapshot(ROOT / "storage" / "studio", stock=stock, api=api_info)
