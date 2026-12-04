@@ -359,7 +359,8 @@ def act(studio_dir: Path, did: str, action: str, note: str = "") -> dict[str, An
         other = active_families(studio_dir).get(meta["FAMILY"])
         if other and other["id"] != did:
             raise ValueError("Bu isimde başka bir çizim zaten kullanılıyor.")
-        m.update(owner_state="approved", approved_version=m["version"], family=meta["FAMILY"], fix_version=0)
+        m.update(owner_state="approved", approved_version=m["version"], family=meta["FAMILY"], fix_version=0,
+                 approved_at=time.time())
     elif action == "fix":
         m.update(fix_version=m["version"], owner_note=(note or "").strip()[:600])
     elif action == "off":

@@ -126,8 +126,11 @@ class DrawingTests(unittest.TestCase):
         problems = catalog.validate(sb)
         self.assertFalse([p for p in problems if any(k in p for k in ("family", "unknown", "belong", "must be", "hook"))],
                          problems)
-        sb["chapters"][0]["beat"]["mode"] = "flow"
-        self.assertTrue(any("open with mode hook" in p for p in catalog.validate(sb)))
+        sb["chapters"][0]["beat"]["mode"] = "flow"  # a multi-mechanism drawing may open with the topic's own mode
+        self.assertFalse([p for p in catalog.validate(sb) if "open with" in p])
+        sb["chapters"][0]["beat"] = {"type": "stat", "value": "1", "label": "x"}
+        self.assertTrue(any("open with one of its own modes" in p for p in catalog.validate(sb)))
+        sb["chapters"][0]["beat"] = {"type": "fuse", "mode": "flow"}
         sb["chapters"][0]["beat"]["mode"] = "explode"
         self.assertTrue(any("must be one of" in p for p in catalog.validate(sb)))
 

@@ -17,6 +17,7 @@ from pathlib import Path
 V2 = os.path.dirname(os.path.abspath(__file__))
 STUDIO_CODE = os.path.dirname(V2)
 STUDIO = Path(os.environ.get("BW_STUDIO_DIR", "/data/storage/studio"))
+STARTED = time.time()  # only the worker renders: a "rendering" mark older than this process was cut off by a restart
 
 ALLOWED_MODULES = {"math", "random", "colorsys"}
 BP_NAMES = {"lerp", "mix", "seg", "ease", "ease_out", "clamp01", "shade_rect", "soft_shadow", "gline", "gcircle",
@@ -136,8 +137,27 @@ def all_meta(studio=None):
 def catalog_line(fam, meta):
     modes = " | ".join(f"\"{k}\" ({v})" for k, v in meta["MODES"].items())
     return (f"- {fam}: {fam.upper()} family (owner drawing: {meta['DRAWS']}) {{mode: {modes}, event_line: int "
-            "(line of this chapter where the key moment happens)}. Open with mode \"hook\" (HOOK ONLY); "
-            "every chapter uses this beat with a different mode.\n")
+            "(line of this chapter where the key moment happens)}. One drawing may hold several mechanisms: use ONLY "
+            "the modes that show THIS topic's mechanism (repeating one mode with a different event_line is fine). "
+            "Open with \"hook\" if it is this topic's mechanism, otherwise open with this topic's own mode: in the "
+            "first chapter its key moment fires at 0.5 s.\n")
+
+
+def pending(studio=None):
+    """True when a pasted version still needs its preview (the worker wakes early for it)."""
+    for m in all_meta(studio):
+        if m.get("owner_state") == "deleted":
+            continue
+        r = _read(root(studio) / m["id"] / "result.json", {}) or {}
+        if int(r.get("version") or -1) != int(m.get("version") or 0) or (
+                r.get("state") == "rendering" and float(r.get("at") or 0) < STARTED):
+            return True
+    return False
+
+
+def last_approval(studio=None):
+    """Unix time of the newest drawing approval (a new drawing gives the topics waiting for it a fresh chance)."""
+    return max([float(m.get("approved_at") or 0) for m in all_meta(studio)] or [0.0])
 
 
 def active(studio=None):
@@ -261,7 +281,7 @@ def process_pending(studio=None, on_start=None):
             continue
         r = _read(root(studio) / m["id"] / "result.json", {}) or {}
         if int(r.get("version") or -1) != int(m.get("version") or 0) or (
-                r.get("state") == "rendering" and time.time() - float(r.get("at") or 0) > 3600):
+                r.get("state") == "rendering" and float(r.get("at") or 0) < STARTED):
             if on_start:
                 on_start(m.get("family") or m["id"])
             render_preview(m["id"], studio)

@@ -102,8 +102,8 @@ def validate(sb):
     openings = {"locks": {"lock_intro"}, "pressure_shape": pressure, "measuring": {"tape_hook"},
                 "elevator": {"elev_shaft"}, "plumbing": {"drain_trap"}, "engine": {"engine"}, "gears": {"gears"}, "stapler": {"stapler"}, "seatbelt": {"seatbelt"},
                 **{f: {f} for f in CUSTOM}}
-    if family in CUSTOM and ch and ch[0].get("beat", {}).get("mode") != "hook":
-        p.append(f"{family} episode must open with mode hook")
+    if family in CUSTOM and ch and ch[0].get("beat", {}).get("type") != family:
+        p.append(f"{family} episode must open with one of its own modes")
     if ch and ch[0].get("beat", {}).get("type") not in openings.get(family, set()):
         p.append("first chapter must show the topic's mechanism, not a generic card")
     if family == "measuring":

@@ -78,7 +78,10 @@ def main():
             today = datetime.date.today().isoformat()
             made_today = sum(1 for s in js if s.get("updated", "")[:10] == today and s["state"] in
                              ("ready_for_review", "rejected_auto", "approved", "published"))
-            failed_today = sum(1 for s in js if s.get("updated", "")[:10] == today and s["state"] == "failed")
+            # failures before the newest approved drawing do not count: its topics get a fresh chance today
+            fresh = datetime.datetime.utcfromtimestamp(custom_families.last_approval()).isoformat()
+            js_fail = [s for s in js if s.get("updated", "") > fresh]
+            failed_today = sum(1 for s in js_fail if s.get("updated", "")[:10] == today and s["state"] == "failed")
             from pathlib import Path
             from local_catalog import choose as choose_local
             import topic_pool
@@ -92,7 +95,7 @@ def main():
             elif failed_today >= 6:
                 beat("idle", reason=f"{failed_today} failed attempts today; waiting until tomorrow")
             elif PAID and not choose_local(Path(JOBS)) and sum(
-                    1 for s in js if s["job"].startswith("pool-") and s.get("updated", "")[:10] == today
+                    1 for s in js_fail if s["job"].startswith("pool-") and s.get("updated", "")[:10] == today
                     and s["state"] == "failed") >= 2:
                 beat("idle", reason="2 paid topic attempts failed today; paused until tomorrow (raw outputs saved)")
             elif choose_local(Path(JOBS)):  # owner-approved templates first: free
@@ -134,11 +137,17 @@ def main():
             beat("idle", reason=str(e))
         except Exception as e:
             beat("error", reason=str(e)[:400])
-        for _ in range(10):  # wake early when the owner asks for a revision
+        try:
+            import custom_families
+            approved_seen = custom_families.last_approval()
+        except Exception:
+            approved_seen = 0
+        for _ in range(10):  # wake early for an owner revision, a pasted drawing or a newly approved drawing
             time.sleep(60)
             try:
                 import revise
-                if revise.pending():
+                import custom_families
+                if revise.pending() or custom_families.pending() or custom_families.last_approval() > approved_seen:
                     break
             except Exception:
                 break
