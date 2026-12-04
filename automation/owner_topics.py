@@ -44,39 +44,49 @@ STATE_TR = {
     "published": "Yayınlandı", "rejected_by_owner": "Reddettiniz", "rejected_auto": "Kalite kontrolünde elendi",
     "failed": "Üretilemedi", "waiting_budget": "Claude bütçesi bekleniyor", "skipped": "Atlandı",
 }
-PROMPT_TR = """You are a YouTube Shorts strategist for BuiltWhys, an English channel of 35-45 second animated
-explainers. Every video is ONE technical cut-away drawing (dark blueprint style) that shows a hidden mechanism moving,
-with a calm narrator. No real footage, no people, no brands.
+PROMPT_TR = """You are the topic scout for BuiltWhys, an English YouTube Shorts channel (35-45 s animated explainers,
+global audience). Every video is ONE technical cut-away drawing in a dark blueprint style: a single object seen from
+the side, its hidden mechanism moving step by step, a calm narrator. No real footage, no people, no faces, no brands.
 
-WHAT ALREADY WORKS ON THIS CHANNEL (real YouTube views):
-- Why Washing Machine Drums Have Small Holes — 1,284
-- Why Coffee Cup Lids Have Raised Drinking Spouts — 1,100
-- Why Padlocks Have a Small Drain Hole Underneath — 1,056
-- Why Disposable Cups Have a Rolled Rim — 1,041
-- Why Escalator Steps Have Grooves — 1,036
-Pattern: an object EVERYONE has touched + a small detail nobody noticed + a surprising reason, often a safety one.
+YOUR JOB: find 25 topics that have ALREADY PROVEN themselves worldwide, not guesses. The channel is small, so do not
+copy its own titles; copy what the whole internet has already shown it cannot stop watching.
 
-YOUR TASK: give 25 NEW topics that will beat these. Before answering, think through 60 candidates privately and keep
-only the 25 strongest. A topic is strong when ALL of these are true:
-1. Instant recognition: a viewer in any country has seen or used the object this week (kitchen, bathroom, car,
-   street, office, airport, phone, clothes). No industrial or niche machines.
-2. Curiosity gap in the title: "Why does X have Y?", "What is the tiny Z on X for?", "What happens if X fails?".
-   The viewer must think "I never noticed that" or "wait, why?". Max 9 words, no clickbait lies.
-3. Tension: the real answer involves a danger avoided (burn, cut, crash, fire, drowning, shock, explosion, being
-   trapped) or a clever trick. Fear makes people watch to the end.
-4. Drawable: the answer is ONE mechanism that a 2D side cut-away animation can show in 4-6 steps (something
-   moves, opens, locks, melts, flows, bends). Not history, not statistics, not chemistry formulas, not opinions.
-5. Verifiable: the explanation is stated on the English Wikipedia page of the object or mechanism (a fact-checker
-   will check every sentence against Wikipedia; topics without a clear Wikipedia source fail).
-6. A first-second hook: an English sentence of max 10 words that starts in the middle of the danger or the mystery
-   ("Your cup lid has a hole you never use.").
-Mix: about 15 "why does X have this detail" topics, 10 "what happens if / how does X save you" safety topics.
-Do NOT repeat or rephrase any topic in the ALREADY MADE list below.
+WHERE TO LOOK (from what you know, do not invent):
+- Engineering explainer Shorts / TikToks / Reels that reached millions of views: animated cut-aways of everyday
+  mechanisms (how a lock, a lighter, a toilet, a zipper, a car part, an aircraft part really works inside).
+- Questions that went viral as text: Reddit r/todayilearned, r/interestingasfuck, r/mechanical_gifs,
+  r/NoStupidQuestions, Quora, "things you didn't know the purpose of" lists, "hidden feature" trends.
+- Evergreen search questions people type every day: "why does X have Y", "what is the hole in X for",
+  "what happens if X fails", "how does X not Y".
+Only keep a topic if you can honestly say the same question or mechanism already went big somewhere. If you are not
+sure it went viral, drop it. Never make up view counts.
+
+A topic is kept only when ALL of these are true:
+1. Proven demand: the question or mechanism is a known viral / evergreen one (rule above).
+2. Instant recognition worldwide: the object is seen or used weekly in any country (kitchen, bathroom, car, street,
+   airplane, office, phone, clothes, packaging). No industrial, military, medical-procedure or niche hobby machines.
+3. Curiosity gap: "Why does X have Y?", "What is the tiny Z on X for?", "What happens if X fails?", "How does X
+   stop Y?". The viewer thinks "I never noticed that" or "wait, how?". Max 9 words, no clickbait lies.
+4. Tension or a genius trick: the answer prevents a burn, cut, crash, fall, fire, explosion, drowning, shock,
+   suffocation or being trapped, OR it is a surprisingly clever trick. The danger or the trick must be visible.
+5. Drawable in OUR style: ONE object in side cut-away, ONE mechanism shown in 4-6 clear steps (something slides,
+   springs, locks, opens, flows, melts, bends, snaps). Good: valves, springs, latches, pistons, levers, holes,
+   channels, layers, shapes under pressure. Bad (we cannot draw them well): people, hands, animals, crowds,
+   landscapes, space, weather, electronics on chips, software, chemistry at molecule level, history, statistics.
+6. Verifiable: the mechanism is explained on its English Wikipedia article (a fact-checker checks every sentence
+   against Wikipedia; topics without a clear article fail).
+7. First-second hook: an English sentence of max 10 words that opens inside the danger or the mystery
+   ("Your car hood has two locks. Here's why.").
+
+Before answering, list 80 candidates privately, drop every one that breaks a rule, rank the rest by how big the
+proven demand is, and return the top 25. Mix: about 15 "why does X have this detail" and 10 "what happens if / how
+does X save you" topics. Do NOT repeat or rephrase anything in the ALREADY MADE list below.
 
 Return ONLY this JSON (no text before or after):
 {"topics":[{"topic_en":"...","topic_tr":"Turkish translation","hook":"English first sentence, max 10 words",
 "why":"Turkish, one sentence: why people will watch to the end","mechanism":"English, one sentence: what the
-drawing shows moving","wikipedia":"exact English Wikipedia article title"}]}
+drawing shows moving","proof":"Turkish, one sentence: where this question already went viral (platform / type of
+channel / trend), no invented numbers","wikipedia":"exact English Wikipedia article title"}]}
 
 ALREADY MADE (do not repeat):
 """
@@ -148,6 +158,7 @@ def parse(text: str) -> list[dict[str, str]]:
                     items.append({"en": str(en), "tr": str(tr), "hook": str(r.get("hook", "")),
                                   "why": str(r.get("why") or r.get("neden") or ""),
                                   "mechanism": str(r.get("mechanism") or r.get("visual") or ""),
+                                  "proof": str(r.get("proof") or r.get("viral") or ""),
                                   "wikipedia": str(r.get("wikipedia") or r.get("wiki") or "")})
             if items:
                 return [i for i in items if i["en"].strip()]
@@ -255,7 +266,7 @@ def add(studio_dir: Path, text: str) -> dict[str, int]:
         s = score_item(it, research, paused, custom)
         data["topics"].append({"id": uuid.uuid4().hex[:8], "en": it["en"].strip()[:200], "tr": it.get("tr", "").strip()[:200],
                                "hook": it.get("hook", "")[:120], "why": it.get("why", "")[:200],
-                               "mechanism": it.get("mechanism", "")[:240],
+                               "mechanism": it.get("mechanism", "")[:240], "proof": it.get("proof", "")[:240],
                                "wikipedia": re.sub(r"[^\w \-().,'’]", "", it.get("wikipedia", ""))[:120], **s,
                                "state": "pending" if s["family"] else "needs_family", "manual_rank": None,
                                "added_at": time.time(), "job": ""})

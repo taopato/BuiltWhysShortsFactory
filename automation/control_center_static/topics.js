@@ -37,7 +37,7 @@
       + `<div class="tp-meta"><span class="tp-chip ${cls(t.state)}">${e(t.state_tr)}</span>`
       + `${t.family_tr ? `<span class="tp-chip">${e(t.family_tr)}</span>` : ''}`
       + `<span>Puan ${t.score} · ${e((t.reasons || []).join(' · '))}</span>`
-      + `${t.why ? `<br>${e(t.why)}` : ''}</div></div>`
+      + `${t.why ? `<br>${e(t.why)}` : ''}${t.proof ? `<br>🔥 Viral olduğu yer: ${e(t.proof)}` : ''}</div></div>`
       + `<div class="tp-btns">${btns}<button data-a="delete" data-id="${t.id}" title="Sil">✕</button></div></div>`;
   }
 
