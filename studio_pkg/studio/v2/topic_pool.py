@@ -43,7 +43,7 @@ MIN_SCORE = 55
 PER_FAMILY = 2      # our families are narrow: more than 2 ideas per family are the same video reworded
 MADE_FAMILY_PENALTY = 35
 MIN_FIT = 0.6
-MIN_STAKES = 0.5
+MIN_STAKES = 0.65  # owner 2026-12-04: fear/tension topics only (seatbelt in a crash yes; gears/stapler no)
 
 POOL_PROMPT = """You turn trending YouTube Shorts titles into topic ideas for BuiltWhys (English Shorts explaining why
 everyday things are built the way they are, animated as technical drawings). Use ONLY the evidence given.
@@ -53,7 +53,8 @@ NEVER propose an idea whose answer is the same mechanism a "made" video of that 
 (we never remake a video under a new title); a new idea must need a different explanation.
 "stakes" = 0..1 how much the question grips a scrolling viewer: danger or a life saved, "what happens if...",
 something everyone has felt but never understood (e.g. a seatbelt locking when yanked), or a myth overturned.
-A plain "how does an office object work" is LOW (~0.2); "what if the elevator cable snaps" is HIGH (~0.9).
+A plain "how does an office object work" is LOW (~0.2); "how a small gear turns a big one" is LOW (~0.2);
+"what if the elevator cable snaps" is HIGH (~0.9); "how a seatbelt holds you in a crash" is HIGH (~0.9).
 Rules: a topic is a concrete question about a real object/mechanism (no people, no news, no medical/financial advice,
 never how to defeat a lock/safety device). Merge near-duplicate titles into one idea. Avoid the "made" and "rejected"
 lists and never use a "paused_families" family (not even as a wishlist idea). "fit" = 0..1 how clearly that family can show the answer (1 = exactly what it draws).
@@ -170,7 +171,7 @@ def score_topics(ideas, research, made, rejected, blocked_families=()):
         if stakes < MIN_STAKES:
             continue  # owner, 2026-12-04: plain "how it works" topics (stapler) are not interesting enough
         if fam != "none" and fit >= MIN_FIT:
-            row["score"] = round(0.40 * demand + 0.30 * stakes * 100 + 0.15 * fit * 100 + 0.15 * novelty)
+            row["score"] = round(0.35 * demand + 0.40 * stakes * 100 + 0.10 * fit * 100 + 0.15 * novelty)
             topics.append(row)
         else:
             need = (it.get("needed_family") or "new family").strip().lower()
@@ -222,7 +223,7 @@ def build(studio=STUDIO, ask=None, force=False):
         if prev and prev.get("job"):
             t["job"] = prev["job"]
     pool = {"built_at": time.time(), "research_fetched_at": research.get("fetched_at"), "topics": topics,
-            "wishlist": wishlist, "formula": "0.40 demand + 0.30 stakes + 0.15 fit + 0.15 novelty (stakes >= 0.5)"}
+            "wishlist": wishlist, "formula": "0.35 demand + 0.40 stakes + 0.10 fit + 0.15 novelty (stakes >= 0.65)"}
     tmp = pool_path.with_suffix(".tmp")
     tmp.write_text(json.dumps(pool, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(pool_path)
