@@ -941,3 +941,53 @@ def drawings_preview(drawing_id: str) -> FileResponse:
         raise HTTPException(status_code=404, detail="preview not ready")
     return FileResponse(path, media_type="video/mp4", content_disposition_type="inline",
                         headers={"Cache-Control": "no-cache"})
+
+
+# ---- long-form videos: 16:9 compilations of approved Shorts, planned by the owner's Claude/Codex, built in the studio
+try:
+    from automation import longform as _longform
+except ImportError:
+    import longform as _longform
+
+
+@app.get("/api/studio/longform", dependencies=[Depends(authenticate)])
+def longform_view() -> dict[str, Any]:
+    return _longform.view(ROOT / "storage" / "studio")
+
+
+@app.post("/api/studio/longform/prompt", dependencies=[Depends(authenticate)])
+async def longform_prompt(request: Request) -> dict[str, Any]:
+    body = await request.json() or {}
+    return {"prompt": _longform.prompt(ROOT / "storage" / "studio", [str(x) for x in body.get("jobs") or []])}
+
+
+@app.post("/api/studio/longform", dependencies=[Depends(authenticate)])
+async def longform_submit(request: Request) -> dict[str, Any]:
+    body = await request.json() or {}
+    try:
+        return _longform.submit(ROOT / "storage" / "studio", [str(x) for x in body.get("jobs") or []],
+                                str(body.get("text", ""))[:60000])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/studio/longform/{lid}", dependencies=[Depends(authenticate)])
+async def longform_action(lid: str, request: Request) -> dict[str, Any]:
+    body = await request.json() or {}
+    try:
+        return _longform.act(ROOT / "storage" / "studio", lid, str(body.get("action", "")))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="long video not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/studio/longform/{lid}/{kind}", dependencies=[Depends(authenticate)])
+def longform_media(lid: str, kind: str) -> FileResponse:
+    if kind not in ("video", "thumb"):
+        raise HTTPException(status_code=404, detail="not found")
+    path = _longform.media(ROOT / "storage" / "studio", lid, kind)
+    if not path:
+        raise HTTPException(status_code=404, detail="not ready")
+    return FileResponse(path, media_type="video/mp4" if kind == "video" else "image/jpeg",
+                        content_disposition_type="inline", headers={"Cache-Control": "no-cache"})

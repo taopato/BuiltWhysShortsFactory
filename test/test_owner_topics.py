@@ -48,7 +48,7 @@ class OwnerTopicTests(unittest.TestCase):
 
     def test_scoring_orders_scary_drawable_topics_first_and_flags_missing_families(self):
         r = ot.add(self.studio, AI_ANSWER)
-        self.assertEqual(r, {"added": 4, "duplicates": 0})
+        self.assertEqual(r, {"added": 4, "duplicates": 0, "removed": []})
         v = ot.view(self.studio)
         names = [t["en"] for t in v["queue"]]
         self.assertTrue(names[0].startswith("What happens if an elevator"))  # stakes + demand + drawable
@@ -83,3 +83,13 @@ class OwnerTopicTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SimilarTopicTests(unittest.TestCase):
+    def test_same_question_is_removed_but_a_new_angle_on_the_same_object_stays(self):
+        from automation.owner_topics import similar
+        made = ["What Stops an Elevator When the Power Dies?", "Why Padlocks Have a Small Drain Hole Underneath"]
+        self.assertTrue(similar("What Stops an Elevator When Power Is Lost?", made))
+        self.assertTrue(similar("Why Does a Padlock Have a Drain Hole?", made))
+        self.assertEqual(similar("What Happens If an Elevator Cable Snaps?", made), "")
+        self.assertEqual(similar("How Do Elevator Buttons Work?", made), "")

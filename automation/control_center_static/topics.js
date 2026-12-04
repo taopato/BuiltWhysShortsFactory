@@ -74,7 +74,8 @@
       const text = root.querySelector('#tpText').value;
       try {
         const r = await api('/api/studio/topics', { method: 'POST', body: JSON.stringify({ text }) });
-        root.querySelector('#tpMsg').textContent = `${r.added} konu eklendi${r.duplicates ? `, ${r.duplicates} tanesi zaten vardı` : ''}.`;
+        root.querySelector('#tpMsg').innerHTML = `${r.added} konu eklendi${r.duplicates ? `, ${r.duplicates} tanesi zaten yapılmış olduğu için otomatik silindi` : ''}.`
+          + (r.removed || []).map(x => `<div class="tp-tr">✕ ${e(x.topic)} <span style="opacity:.7">= ${e(x.same_as)}</span></div>`).join('');
         load();
       } catch (err) { root.querySelector('#tpMsg').textContent = 'Eklenemedi: ' + err.message; }
     };

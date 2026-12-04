@@ -84,7 +84,10 @@ first second ("this could hurt me / my family / my car / my house") and keep the
 
 Before answering, list 80 candidates privately, drop every one that breaks a rule, rank the rest by how big the
 proven demand is, and return the top 25. Mix: about 15 "why does X have this detail" and 10 "what happens if / how
-does X save you" topics. Do NOT repeat or rephrase anything in the ALREADY MADE list below.
+does X save you" topics. Fresh angles are welcome even on objects the channel already covered: a different
+part or a different danger of the same object is a NEW topic (elevator cable snapping vs. how elevator buttons
+work). The factory removes exact repeats by itself, so do not worry about them; just never return two topics that
+ask the same question.
 
 Return ONLY this JSON (no text before or after):
 {"topics":[{"topic_en":"...","topic_tr":"Turkish translation","hook":"English first sentence, max 10 words",
@@ -92,17 +95,27 @@ Return ONLY this JSON (no text before or after):
 with ' -> ', one per scene of the video: the danger or mystery -> what is hidden inside -> how the part works ->
 the clever trick -> the safe outcome","proof":"Turkish, one sentence: where this question already went viral (platform / type of
 channel / trend), no invented numbers","wikipedia":"exact English Wikipedia article title"}]}
-
-ALREADY MADE (do not repeat):
 """
 
 
 def prompt_tr(studio_dir: Path) -> str:
-    """The copy-paste prompt for Claude/Codex, with every topic the factory already has so ideas never repeat."""
-    made = _channel_titles(studio_dir)  # every video already on (or waiting for) the channel, old ones included
+    """The copy-paste prompt for Claude/Codex. No "already made" list (the owner wants it short and free): repeats are
+    removed when the answer is pasted (add() -> similar())."""
+    have = [f"- {c.get('draws') or c.get('title_tr')} (keywords: {', '.join(c.get('keywords', [])[:12])})"
+            for c in _custom(studio_dir).values()]
+    have += [f"- {f}: {', '.join(k)}" for f, k in FAMILY_KEYWORDS.items()]
+    reuse = ("\n\nDRAWINGS WE ALREADY HAVE (they go into production the same day): at most 5 of your 25 topics may "
+             "use them, each about a DIFFERENT part, moment or danger of the drawn object. Use their keywords in the "
+             "title:\n" + "\n".join(have)) if have else ""
+    return PROMPT_TR.rstrip() + reuse + "\n"
+
+
+def made_titles(studio_dir: Path) -> list[str]:
+    """Every topic the factory already has: channel videos (old ones too), the owner's list and recent studio jobs."""
+    made = _channel_titles(studio_dir)
     made += [t.get("en", "") for t in load(studio_dir).get("topics", [])]
     try:
-        jobs = sorted((studio_dir / "jobs").iterdir())[-150:]
+        jobs = sorted((studio_dir / "jobs").iterdir())[-400:]
     except OSError:
         jobs = []
     for d in jobs:  # one unreadable job must not hide all the others
@@ -111,19 +124,51 @@ def prompt_tr(studio_dir: Path) -> str:
         except (OSError, ValueError):
             continue
         made.append(str(st.get("topic", "")).splitlines()[0] if st.get("topic") else "")
-    made = list(dict.fromkeys(m.strip() for m in made if m and m.strip()))
-    have = [f"- {c.get('draws') or c.get('title_tr')} (keywords: {', '.join(c.get('keywords', [])[:12])})"
-            for c in _custom(studio_dir).values()]
-    have += [f"- {f}: {', '.join(k)}" for f, k in FAMILY_KEYWORDS.items()]
-    # Each owner drawing has one scene per topic: a "new" question with the same answer shows the same picture again
-    # (e.g. "when does an airbag fire" and "why does an airbag deflate" became one video twice). So: few, and only
-    # with a different answer.
-    reuse = ("\n\nDRAWINGS WE ALREADY HAVE (they go into production the same day): at most 5 of your 25 topics may "
-             "use them, and ONLY when the answer is a DIFFERENT part or moment of the drawing than the ALREADY MADE "
-             "video on the same object (a new wording of the same answer shows the same picture twice: never do "
-             "that). Use their keywords in the title:\n" + "\n".join(have)) if have else ""
-    return PROMPT_TR.replace("\nALREADY MADE (do not repeat):\n", reuse + "\n\nALREADY MADE (do not repeat):\n") \
-        + "\n".join(f"- {m}" for m in made[-300:])
+    return list(dict.fromkeys(m.strip() for m in made if m and m.strip()))
+
+
+# words that say nothing about WHICH part or danger a question is about
+_GENERIC = {"why", "how", "what", "does", "do", "did", "the", "a", "an", "is", "are", "if", "you", "your", "when",
+            "in", "of", "to", "and", "it", "its", "on", "for", "with", "this", "that", "can", "from", "into", "out",
+            "have", "has", "had", "happen", "happens", "inside", "know", "knows", "work", "works", "really", "keep",
+            "keeps", "make", "makes", "use", "uses", "need", "needs", "there", "here", "every", "always", "never",
+            "tiny", "small", "little", "hidden", "secret", "trick", "actually", "real", "reason", "behind", "thing",
+            "things", "built", "way", "ways", "one", "only", "will", "would", "not", "don", "doesn", "isn", "be",
+            "stop", "stops", "save", "saves", "safe", "safety", "engineering", "science", "explained"}
+_SAME = {"snap": "break", "snaps": "break", "breaks": "break", "broken": "break", "fail": "break", "fails": "break",
+         "failure": "break", "cars": "car", "vehicle": "car", "lift": "elevator", "elevators": "elevator",
+         "cable": "rope", "cables": "rope", "wire": "rope", "ropes": "rope", "explode": "burst", "explodes": "burst",
+         "explosion": "burst", "bursts": "burst", "plane": "airplane", "aircraft": "airplane", "planes": "airplane",
+         "seatbelt": "seat belt", "belts": "belt", "dies": "die", "lost": "die", "power": "power"}
+
+
+def _sig(title: str) -> set[str]:
+    out = set()
+    for w in re.findall(r"[a-z]+", title.lower().replace("seat belt", "seatbelt")):
+        if w in _GENERIC or len(w) < 3:
+            continue
+        w = _SAME.get(w, w)
+        out.add(w[:-1] if w.endswith("s") and len(w) > 4 else w)
+    return out
+
+
+def similar(title: str, made: list[str]) -> str:
+    """The already-made title that asks the SAME question, or "". Same object alone is not enough: 'elevator cable
+    snaps' and 'how elevator buttons work' share only 'elevator', so both stay. Two questions match when nearly all
+    of the shorter one's meaningful words are in the other (>= 75 %, at least 2 words)."""
+    a = _sig(title)
+    if len(a) < 2:
+        return ""
+    best, score = "", 0.0
+    for m in made:
+        b = _sig(m)
+        if len(b) < 2:
+            continue
+        shared = len(a & b)
+        r = shared / min(len(a), len(b))
+        if shared >= 2 and r >= 0.75 and r > score:
+            best, score = m, r
+    return best
 
 
 def _channel_titles(studio_dir: Path) -> list[str]:
@@ -293,9 +338,14 @@ def add(studio_dir: Path, text: str) -> dict[str, int]:
     paused = _paused(studio_dir)
     custom = _custom(studio_dir)
     added = dup = 0
+    made = made_titles(studio_dir)
+    removed: list[dict[str, str]] = []
     for it in parse(text):
-        if _norm(it["en"]) in have:
+        twin = "" if _norm(it["en"]) not in have else it["en"]
+        twin = twin or similar(it["en"], made)
+        if twin:  # this question was already made (or is already in the list): removed automatically
             dup += 1
+            removed.append({"topic": it["en"][:160], "same_as": twin[:160]})
             continue
         s = score_item(it, research, paused, custom)
         data["topics"].append({"id": uuid.uuid4().hex[:8], "en": it["en"].strip()[:200], "tr": it.get("tr", "").strip()[:200],
@@ -305,9 +355,10 @@ def add(studio_dir: Path, text: str) -> dict[str, int]:
                                "state": "pending" if s["family"] else "needs_family", "manual_rank": None,
                                "added_at": time.time(), "job": ""})
         have.add(_norm(it["en"]))
+        made.append(it["en"])  # two near-identical topics in one paste: keep only the first
         added += 1
     save(studio_dir, data)
-    return {"added": added, "duplicates": dup}
+    return {"added": added, "duplicates": dup, "removed": removed}
 
 
 def act(studio_dir: Path, tid: str, action: str) -> dict[str, Any]:

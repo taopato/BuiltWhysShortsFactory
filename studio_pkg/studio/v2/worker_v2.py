@@ -73,6 +73,8 @@ def main():
             import custom_families
             # owner-pasted drawings: free sandboxed preview, before videos
             custom_families.process_pending(on_start=lambda fam: beat("drawing", reason=f"drawing preview: {fam}"))
+            import longform  # owner-planned long videos: free (local voice), one per round, before new Shorts
+            longform.process_pending(on_start=lambda lid: beat("longform", reason=f"long video: {lid}"))
             js = jobs()
             waiting = sum(1 for s in js if s["state"] in ("ready_for_review", "approved"))
             today = datetime.date.today().isoformat()
@@ -152,7 +154,9 @@ def main():
             try:
                 import revise
                 import custom_families
-                if revise.pending() or custom_families.pending() or custom_families.last_approval() > approved_seen:
+                import longform
+                if revise.pending() or custom_families.pending() or custom_families.last_approval() > approved_seen \
+                        or longform.pending():
                     break
             except Exception:
                 break
