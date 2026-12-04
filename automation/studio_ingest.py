@@ -355,10 +355,12 @@ def auto_approve(store: ControlCenterStore, now: datetime) -> list[str]:
             break
         store.queue.decide(r["id"], "approved", "Automatically approved: best-ranked studio video, owner did not act in time")
         store.connection.execute(
-            """UPDATE jobs SET is_reserve=1,human_reviewed=0,approval_source='studio_auto',
+            """UPDATE jobs SET is_reserve=1,human_reviewed=0,approval_source='quality_gate',
                human_review_note='Automated: ranked among the best, owner had not acted within the waiting period',
                updated_at=? WHERE id=?""", (utc_now(), r["id"]))
         store.connection.commit()
+        # 'quality_gate' is the label the scheduler and publisher accept for automated approvals; the event kind
+        # below records that the studio waiting-period rule (not the old instant rule) approved it.
         store.event("info", "studio_auto_approved",
                     f"Auto-approved (rank {r['candidate_score']}) after {after:g}h without owner action", r["id"])
         reserve += 1

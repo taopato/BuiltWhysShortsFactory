@@ -22,7 +22,7 @@ import re
 from typing import Any
 
 STAKES = re.compile(r"\b(what if|why|how|never|snap|snaps|fall|falls|break|breaks|danger|stop|stops|die|kill|"
-                    r"explode|crack|cracks|lock|locks|trapped|secret|hidden|actually)\b", re.I)
+                    r"explodes?|explosion|crash|cracks?|locks?|trapped|secret|hidden|actually|saves?|survive)\b", re.I)
 WEIGHTS = {"technical": 0.30, "hook": 0.22, "topic_interest": 0.18, "originality": 0.15,
            "visual_relevance": 0.10, "alignment": 0.05}
 

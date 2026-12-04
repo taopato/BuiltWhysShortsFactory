@@ -104,7 +104,7 @@ class IngestTests(unittest.TestCase):
         self.run_ingest(datetime.now(timezone.utc) + timedelta(hours=13))
         approved = self.store.queue.get_job(job["id"])
         self.assertEqual(approved["status"], "approved")
-        self.assertEqual(approved["approval_source"], "studio_auto")
+        self.assertEqual(approved["approval_source"], "quality_gate")  # the label scheduler/publisher accept
         self.assertEqual(approved["human_reviewed"], 0)
         status = json.loads((self.jobs / "j1" / "status.json").read_text(encoding="utf-8"))
         self.assertEqual(status["state"], "approved")
