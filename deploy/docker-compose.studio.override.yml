@@ -1,0 +1,226 @@
+# Studio integration on top of docker-compose.production.yml. Every patched automation/*.py in
+# automation-studio/ is mounted into EVERY app service (one code version everywhere).
+services:
+  control-center:
+    volumes:
+    - ./automation-studio/originality.py:/MoneyPrinterTurbo/automation/originality.py:ro
+    - ./automation-studio/production_quality.py:/MoneyPrinterTurbo/automation/production_quality.py:ro
+    - ./automation-studio/control_center_api.py:/MoneyPrinterTurbo/automation/control_center_api.py:ro
+    - ./automation-studio/studio_progress.py:/MoneyPrinterTurbo/automation/studio_progress.py:ro
+    - ./automation-studio/production.js:/MoneyPrinterTurbo/automation/control_center_static/production.js:ro
+    - ./automation-studio/index.html:/MoneyPrinterTurbo/automation/control_center_static/index.html:ro
+    - ./automation-studio/theme.css:/MoneyPrinterTurbo/automation/control_center_static/theme.css:ro
+    - ./automation-studio/takosware-mark-white.png:/MoneyPrinterTurbo/automation/control_center_static/takosware-mark-white.png:ro
+    - ./automation-studio/takosware-mark-black.png:/MoneyPrinterTurbo/automation/control_center_static/takosware-mark-black.png:ro
+    - ./automation-studio/owner_topics.py:/MoneyPrinterTurbo/automation/owner_topics.py:ro
+    - ./automation-studio/topics.js:/MoneyPrinterTurbo/automation/control_center_static/topics.js:ro
+    - ./automation-studio/simple.js:/MoneyPrinterTurbo/automation/control_center_static/simple.js:ro
+    - ./automation-studio/drawings.js:/MoneyPrinterTurbo/automation/control_center_static/drawings.js:ro
+    - ./automation-studio/drawings.py:/MoneyPrinterTurbo/automation/drawings.py:ro
+    - ./automation-studio/control_center_store.py:/MoneyPrinterTurbo/automation/control_center_store.py:ro
+    - ./automation-studio/analytics_worker.py:/MoneyPrinterTurbo/automation/analytics_worker.py:ro
+    - ./automation-studio/drive_archive_worker.py:/MoneyPrinterTurbo/automation/drive_archive_worker.py:ro
+    - ./automation-studio/studio_ingest.py:/MoneyPrinterTurbo/automation/studio_ingest.py:ro
+    - ./automation-studio/studio_research.py:/MoneyPrinterTurbo/automation/studio_research.py:ro
+    - ./automation-studio/studio_scoring.py:/MoneyPrinterTurbo/automation/studio_scoring.py:ro
+  analytics-worker:
+    volumes:
+    - ./automation-studio/analytics_worker.py:/MoneyPrinterTurbo/automation/analytics_worker.py:ro
+    - ./automation-studio/control_center_store.py:/MoneyPrinterTurbo/automation/control_center_store.py:ro
+    - ./automation-studio/control_center_api.py:/MoneyPrinterTurbo/automation/control_center_api.py:ro
+    - ./automation-studio/drawings.py:/MoneyPrinterTurbo/automation/drawings.py:ro
+    - ./automation-studio/drive_archive_worker.py:/MoneyPrinterTurbo/automation/drive_archive_worker.py:ro
+    - ./automation-studio/originality.py:/MoneyPrinterTurbo/automation/originality.py:ro
+    - ./automation-studio/owner_topics.py:/MoneyPrinterTurbo/automation/owner_topics.py:ro
+    - ./automation-studio/production_quality.py:/MoneyPrinterTurbo/automation/production_quality.py:ro
+    - ./automation-studio/studio_ingest.py:/MoneyPrinterTurbo/automation/studio_ingest.py:ro
+    - ./automation-studio/studio_progress.py:/MoneyPrinterTurbo/automation/studio_progress.py:ro
+    - ./automation-studio/studio_research.py:/MoneyPrinterTurbo/automation/studio_research.py:ro
+    - ./automation-studio/studio_scoring.py:/MoneyPrinterTurbo/automation/studio_scoring.py:ro
+  scheduler-worker:
+    volumes:
+    - ./automation-studio/originality.py:/MoneyPrinterTurbo/automation/originality.py:ro
+    - ./automation-studio/production_quality.py:/MoneyPrinterTurbo/automation/production_quality.py:ro
+    - ./automation-studio/analytics_worker.py:/MoneyPrinterTurbo/automation/analytics_worker.py:ro
+    - ./automation-studio/control_center_api.py:/MoneyPrinterTurbo/automation/control_center_api.py:ro
+    - ./automation-studio/control_center_store.py:/MoneyPrinterTurbo/automation/control_center_store.py:ro
+    - ./automation-studio/drawings.py:/MoneyPrinterTurbo/automation/drawings.py:ro
+    - ./automation-studio/drive_archive_worker.py:/MoneyPrinterTurbo/automation/drive_archive_worker.py:ro
+    - ./automation-studio/owner_topics.py:/MoneyPrinterTurbo/automation/owner_topics.py:ro
+    - ./automation-studio/studio_ingest.py:/MoneyPrinterTurbo/automation/studio_ingest.py:ro
+    - ./automation-studio/studio_progress.py:/MoneyPrinterTurbo/automation/studio_progress.py:ro
+    - ./automation-studio/studio_research.py:/MoneyPrinterTurbo/automation/studio_research.py:ro
+    - ./automation-studio/studio_scoring.py:/MoneyPrinterTurbo/automation/studio_scoring.py:ro
+  publisher-worker:
+    volumes:
+    - ./automation-studio/originality.py:/MoneyPrinterTurbo/automation/originality.py:ro
+    - ./automation-studio/production_quality.py:/MoneyPrinterTurbo/automation/production_quality.py:ro
+    - ./automation-studio/analytics_worker.py:/MoneyPrinterTurbo/automation/analytics_worker.py:ro
+    - ./automation-studio/control_center_api.py:/MoneyPrinterTurbo/automation/control_center_api.py:ro
+    - ./automation-studio/control_center_store.py:/MoneyPrinterTurbo/automation/control_center_store.py:ro
+    - ./automation-studio/drawings.py:/MoneyPrinterTurbo/automation/drawings.py:ro
+    - ./automation-studio/drive_archive_worker.py:/MoneyPrinterTurbo/automation/drive_archive_worker.py:ro
+    - ./automation-studio/owner_topics.py:/MoneyPrinterTurbo/automation/owner_topics.py:ro
+    - ./automation-studio/studio_ingest.py:/MoneyPrinterTurbo/automation/studio_ingest.py:ro
+    - ./automation-studio/studio_progress.py:/MoneyPrinterTurbo/automation/studio_progress.py:ro
+    - ./automation-studio/studio_research.py:/MoneyPrinterTurbo/automation/studio_research.py:ro
+    - ./automation-studio/studio_scoring.py:/MoneyPrinterTurbo/automation/studio_scoring.py:ro
+  drive-archive-worker:
+    volumes:
+    - ./automation-studio/drive_archive_worker.py:/MoneyPrinterTurbo/automation/drive_archive_worker.py:ro
+    - ./automation-studio/analytics_worker.py:/MoneyPrinterTurbo/automation/analytics_worker.py:ro
+    - ./automation-studio/control_center_api.py:/MoneyPrinterTurbo/automation/control_center_api.py:ro
+    - ./automation-studio/control_center_store.py:/MoneyPrinterTurbo/automation/control_center_store.py:ro
+    - ./automation-studio/drawings.py:/MoneyPrinterTurbo/automation/drawings.py:ro
+    - ./automation-studio/originality.py:/MoneyPrinterTurbo/automation/originality.py:ro
+    - ./automation-studio/owner_topics.py:/MoneyPrinterTurbo/automation/owner_topics.py:ro
+    - ./automation-studio/production_quality.py:/MoneyPrinterTurbo/automation/production_quality.py:ro
+    - ./automation-studio/studio_ingest.py:/MoneyPrinterTurbo/automation/studio_ingest.py:ro
+    - ./automation-studio/studio_progress.py:/MoneyPrinterTurbo/automation/studio_progress.py:ro
+    - ./automation-studio/studio_research.py:/MoneyPrinterTurbo/automation/studio_research.py:ro
+    - ./automation-studio/studio_scoring.py:/MoneyPrinterTurbo/automation/studio_scoring.py:ro
+  studio-ingest:
+    image: builtwhys-app:latest
+    command:
+    - python3
+    - automation/studio_ingest.py
+    restart: unless-stopped
+    volumes:
+    - ./storage:/MoneyPrinterTurbo/storage
+    - ./automation-studio/originality.py:/MoneyPrinterTurbo/automation/originality.py:ro
+    - ./automation-studio/production_quality.py:/MoneyPrinterTurbo/automation/production_quality.py:ro
+    - ./automation-studio/studio_scoring.py:/MoneyPrinterTurbo/automation/studio_scoring.py:ro
+    - ./automation-studio/studio_ingest.py:/MoneyPrinterTurbo/automation/studio_ingest.py:ro
+    - ./automation-studio/analytics_worker.py:/MoneyPrinterTurbo/automation/analytics_worker.py:ro
+    - ./automation-studio/control_center_api.py:/MoneyPrinterTurbo/automation/control_center_api.py:ro
+    - ./automation-studio/control_center_store.py:/MoneyPrinterTurbo/automation/control_center_store.py:ro
+    - ./automation-studio/drawings.py:/MoneyPrinterTurbo/automation/drawings.py:ro
+    - ./automation-studio/drive_archive_worker.py:/MoneyPrinterTurbo/automation/drive_archive_worker.py:ro
+    - ./automation-studio/owner_topics.py:/MoneyPrinterTurbo/automation/owner_topics.py:ro
+    - ./automation-studio/studio_progress.py:/MoneyPrinterTurbo/automation/studio_progress.py:ro
+    - ./automation-studio/studio_research.py:/MoneyPrinterTurbo/automation/studio_research.py:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  studio-research:
+    image: builtwhys-app:latest
+    env_file:
+    - .env.automation
+    command:
+    - python3
+    - automation/studio_research.py
+    restart: unless-stopped
+    volumes:
+    - ./storage/studio:/MoneyPrinterTurbo/storage/studio
+    - ./automation-studio/studio_research.py:/MoneyPrinterTurbo/automation/studio_research.py:ro
+    - ./automation-studio/analytics_worker.py:/MoneyPrinterTurbo/automation/analytics_worker.py:ro
+    - ./automation-studio/control_center_api.py:/MoneyPrinterTurbo/automation/control_center_api.py:ro
+    - ./automation-studio/control_center_store.py:/MoneyPrinterTurbo/automation/control_center_store.py:ro
+    - ./automation-studio/drawings.py:/MoneyPrinterTurbo/automation/drawings.py:ro
+    - ./automation-studio/drive_archive_worker.py:/MoneyPrinterTurbo/automation/drive_archive_worker.py:ro
+    - ./automation-studio/originality.py:/MoneyPrinterTurbo/automation/originality.py:ro
+    - ./automation-studio/owner_topics.py:/MoneyPrinterTurbo/automation/owner_topics.py:ro
+    - ./automation-studio/production_quality.py:/MoneyPrinterTurbo/automation/production_quality.py:ro
+    - ./automation-studio/studio_ingest.py:/MoneyPrinterTurbo/automation/studio_ingest.py:ro
+    - ./automation-studio/studio_progress.py:/MoneyPrinterTurbo/automation/studio_progress.py:ro
+    - ./automation-studio/studio_scoring.py:/MoneyPrinterTurbo/automation/studio_scoring.py:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  studio-worker:
+    image: builtwhys-studio:2
+    env_file:
+    - .env.studio
+    command:
+    - python
+    - v2/worker_v2.py
+    restart: unless-stopped
+    security_opt:
+    - no-new-privileges:true
+    networks:
+    - studio-net
+    environment:
+      BW_STUDIO_DIR: /data/storage/studio
+      BW_JOBS_DIR: /data/storage/studio/jobs
+      BW_USAGE_LOG: /data/storage/studio/api_usage.jsonl
+      BW_KOKORO_MODEL: /models
+      BW_VOICE: am_michael
+      BW_VOICE_SPEED: '1.06'
+      BW_READY_TARGET: '25'
+      BW_DAILY_VIDEOS: '50'
+      BW_ALLOW_PAID_API: '1'
+      BW_MONTH_CAP: '4.00'
+      BW_DAY_CAP: '4.00'
+      BW_VIDEO_CAP: '0.15'
+    volumes:
+    - /opt/builtwhys/storage/studio:/data/storage/studio
+    - /opt/builtwhys-tools/kokoro-model:/models:ro
+    cpus: '3.0'
+    mem_limit: 4g
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+  api:
+    volumes:
+    - ./automation-studio/analytics_worker.py:/MoneyPrinterTurbo/automation/analytics_worker.py:ro
+    - ./automation-studio/control_center_api.py:/MoneyPrinterTurbo/automation/control_center_api.py:ro
+    - ./automation-studio/control_center_store.py:/MoneyPrinterTurbo/automation/control_center_store.py:ro
+    - ./automation-studio/drawings.py:/MoneyPrinterTurbo/automation/drawings.py:ro
+    - ./automation-studio/drive_archive_worker.py:/MoneyPrinterTurbo/automation/drive_archive_worker.py:ro
+    - ./automation-studio/originality.py:/MoneyPrinterTurbo/automation/originality.py:ro
+    - ./automation-studio/owner_topics.py:/MoneyPrinterTurbo/automation/owner_topics.py:ro
+    - ./automation-studio/production_quality.py:/MoneyPrinterTurbo/automation/production_quality.py:ro
+    - ./automation-studio/studio_ingest.py:/MoneyPrinterTurbo/automation/studio_ingest.py:ro
+    - ./automation-studio/studio_progress.py:/MoneyPrinterTurbo/automation/studio_progress.py:ro
+    - ./automation-studio/studio_research.py:/MoneyPrinterTurbo/automation/studio_research.py:ro
+    - ./automation-studio/studio_scoring.py:/MoneyPrinterTurbo/automation/studio_scoring.py:ro
+  backup-worker:
+    volumes:
+    - ./automation-studio/analytics_worker.py:/MoneyPrinterTurbo/automation/analytics_worker.py:ro
+    - ./automation-studio/control_center_api.py:/MoneyPrinterTurbo/automation/control_center_api.py:ro
+    - ./automation-studio/control_center_store.py:/MoneyPrinterTurbo/automation/control_center_store.py:ro
+    - ./automation-studio/drawings.py:/MoneyPrinterTurbo/automation/drawings.py:ro
+    - ./automation-studio/drive_archive_worker.py:/MoneyPrinterTurbo/automation/drive_archive_worker.py:ro
+    - ./automation-studio/originality.py:/MoneyPrinterTurbo/automation/originality.py:ro
+    - ./automation-studio/owner_topics.py:/MoneyPrinterTurbo/automation/owner_topics.py:ro
+    - ./automation-studio/production_quality.py:/MoneyPrinterTurbo/automation/production_quality.py:ro
+    - ./automation-studio/studio_ingest.py:/MoneyPrinterTurbo/automation/studio_ingest.py:ro
+    - ./automation-studio/studio_progress.py:/MoneyPrinterTurbo/automation/studio_progress.py:ro
+    - ./automation-studio/studio_research.py:/MoneyPrinterTurbo/automation/studio_research.py:ro
+    - ./automation-studio/studio_scoring.py:/MoneyPrinterTurbo/automation/studio_scoring.py:ro
+  health-monitor:
+    volumes:
+    - ./automation-studio/analytics_worker.py:/MoneyPrinterTurbo/automation/analytics_worker.py:ro
+    - ./automation-studio/control_center_api.py:/MoneyPrinterTurbo/automation/control_center_api.py:ro
+    - ./automation-studio/control_center_store.py:/MoneyPrinterTurbo/automation/control_center_store.py:ro
+    - ./automation-studio/drawings.py:/MoneyPrinterTurbo/automation/drawings.py:ro
+    - ./automation-studio/drive_archive_worker.py:/MoneyPrinterTurbo/automation/drive_archive_worker.py:ro
+    - ./automation-studio/originality.py:/MoneyPrinterTurbo/automation/originality.py:ro
+    - ./automation-studio/owner_topics.py:/MoneyPrinterTurbo/automation/owner_topics.py:ro
+    - ./automation-studio/production_quality.py:/MoneyPrinterTurbo/automation/production_quality.py:ro
+    - ./automation-studio/studio_ingest.py:/MoneyPrinterTurbo/automation/studio_ingest.py:ro
+    - ./automation-studio/studio_progress.py:/MoneyPrinterTurbo/automation/studio_progress.py:ro
+    - ./automation-studio/studio_research.py:/MoneyPrinterTurbo/automation/studio_research.py:ro
+    - ./automation-studio/studio_scoring.py:/MoneyPrinterTurbo/automation/studio_scoring.py:ro
+  storage-cleanup-worker:
+    volumes:
+    - ./automation-studio/analytics_worker.py:/MoneyPrinterTurbo/automation/analytics_worker.py:ro
+    - ./automation-studio/control_center_api.py:/MoneyPrinterTurbo/automation/control_center_api.py:ro
+    - ./automation-studio/control_center_store.py:/MoneyPrinterTurbo/automation/control_center_store.py:ro
+    - ./automation-studio/drawings.py:/MoneyPrinterTurbo/automation/drawings.py:ro
+    - ./automation-studio/drive_archive_worker.py:/MoneyPrinterTurbo/automation/drive_archive_worker.py:ro
+    - ./automation-studio/originality.py:/MoneyPrinterTurbo/automation/originality.py:ro
+    - ./automation-studio/owner_topics.py:/MoneyPrinterTurbo/automation/owner_topics.py:ro
+    - ./automation-studio/production_quality.py:/MoneyPrinterTurbo/automation/production_quality.py:ro
+    - ./automation-studio/studio_ingest.py:/MoneyPrinterTurbo/automation/studio_ingest.py:ro
+    - ./automation-studio/studio_progress.py:/MoneyPrinterTurbo/automation/studio_progress.py:ro
+    - ./automation-studio/studio_research.py:/MoneyPrinterTurbo/automation/studio_research.py:ro
+    - ./automation-studio/studio_scoring.py:/MoneyPrinterTurbo/automation/studio_scoring.py:ro
+networks:
+  studio-net: {}

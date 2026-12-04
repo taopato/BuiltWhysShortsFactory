@@ -244,7 +244,17 @@ QUALITY BAR (these videos compete with millions of Shorts; a weak drawing is scr
 - Avoid: tiny details under 20 px, more than ~12 moving parts at once, text-heavy screens, people, hands, faces,
   animals, logos, brand names.
 
+FEAR AND EXCITEMENT ARE MANDATORY (this is why people watch to the end):
+- Every hook mode shows the danger about to hurt someone's world: pressure needle in the red, a crack racing,
+  sparks jumping, flames licking, a car about to hit, a blade about to touch. Danger red, fast, close, loud
+  (impacts). The viewer must feel "this is going to go wrong" in the first second.
+- Build suspense inside modes: the threat grows (needle climbs, crack spreads, gap shrinks) before `event`.
+- The trick mode shows the WITHOUT-IT disaster first (red: it bursts / burns / crushes) and then the WITH-IT rescue
+  (yellow glow, then green). Relief only comes at the end.
+- Never gore, blood, injured bodies or people: the fear comes from the machine and the near miss.
+
 FINAL SELF-CHECK before you reply (fix anything that fails):
+- Every hook is scary in the first second; the trick mode shows the disaster that is avoided.
 - Every topic has 4-5 modes and no two modes look alike in a screenshot; "hook" exists.
 - At t = 0 of every mode something is already moving; at t = 9 it is still moving.
 - The key change happens exactly at `event`; the mechanism is physically right.

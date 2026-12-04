@@ -12,6 +12,11 @@ NARRATION RULES
   (crack, glow, number) because the first frame decides if people swipe. The FIRST line is <= 9 words, names the
   object, and starts inside the danger or mystery. Never open with "Have you ever", "Did you know", "Here's", a
   greeting or the channel name.
+- FEAR AND EXCITEMENT ARE MANDATORY: the hook puts the viewer inside the danger (second person, present tense:
+  "Your water heater is about to explode."). PART 1-2 raise the stakes (what would happen, how fast, how close);
+  hold the answer back until PART 2-3 (an open loop the viewer must close); the PLOT TWIST shows the disaster that
+  happens WITHOUT the mechanism (a real failure if the sources have one); only PART 3 brings relief. Calm voice,
+  tense content; never gore, never mock victims, never exaggerate beyond the sources.
 - Loop: the closer line must lead naturally back into the first hook line (the video is replayed; the most re-watched
   BuiltWhys Short had 188% average view duration because its end flowed into its start).
 - Confident, plain, no hype words, no hedging words unless a fact needs it. Never teach defeating safety/security.

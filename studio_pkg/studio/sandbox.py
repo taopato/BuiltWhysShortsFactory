@@ -83,7 +83,8 @@ def run_scene(job, scene, stills=False, timeout=1800):
     return True, log
 
 
-def run_beats(job, storyboard, timeline, custom, stills=None, stills_dir=None, timeout=1800):
+def run_beats(job, storyboard, timeline, custom, stills=None, stills_dir=None, timeout=1800, clean=False,
+              out_name="video_sfx.mp4"):
     """Render the beats engine (v2/beats.py) with owner-pasted drawing modules, isolated like run_scene:
     user nobody, no API keys in the environment, work dir job/render, only expected media copied back.
     custom = [(family, path)]. Video -> job/video_sfx.mp4 + job/narration.json; stills -> stills_dir/stills/."""
@@ -105,7 +106,8 @@ def run_beats(job, storyboard, timeline, custom, stills=None, stills_dir=None, t
     if stills:
         cmd += ["--stills", stills]
     env = _clean_env(BW_TIMELINE=os.path.join(work, "timeline.json"), BW_STORYBOARD=os.path.join(work, "storyboard.json"),
-                     BW_CUSTOM_DIR=os.path.join(work, "custom"), BW_PROGRESS_FILE=os.path.join(work, "render_progress.json"))
+                     BW_CUSTOM_DIR=os.path.join(work, "custom"), BW_PROGRESS_FILE=os.path.join(work, "render_progress.json"),
+                     **({"BW_CLEAN": "1"} if clean else {}))
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", cwd=work, timeout=timeout, env=env, **drop)
     except subprocess.TimeoutExpired:
@@ -125,8 +127,9 @@ def run_beats(job, storyboard, timeline, custom, stills=None, stills_dir=None, t
             for n in sorted(n for n in os.listdir(src) if n.startswith("t") and n.endswith(".jpg"))[:20]:
                 _take(os.path.join(src, n), os.path.join(dst, n), magic=b"\xff\xd8\xff")
         else:
-            _take(os.path.join(work, "narration.json"), os.path.join(job, "narration.json"))
-            _take(os.path.join(work, "video_sfx.mp4"), os.path.join(job, "video_sfx.mp4"), 4, b"ftyp")
+            if not clean:  # a clean (long-form) render must not replace the Short's own files
+                _take(os.path.join(work, "narration.json"), os.path.join(job, "narration.json"))
+            _take(os.path.join(work, "video_sfx.mp4"), os.path.join(job, out_name), 4, b"ftyp")
     except (OSError, RuntimeError) as e:
         shutil.rmtree(work, ignore_errors=True)
         return False, f"{log}\n{e}"

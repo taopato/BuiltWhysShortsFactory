@@ -78,6 +78,10 @@ A topic is kept only when ALL of these are true:
 7. First-second hook: an English sentence of max 10 words that opens inside the danger or the mystery
    ("Your car hood has two locks. Here's why.").
 
+FEAR AND EXCITEMENT ARE MANDATORY: every kept topic must make the viewer feel a jolt of fear or suspense in the
+first second ("this could hurt me / my family / my car / my house") and keep them waiting for the rescue. A cute
+"clever detail" with nothing at stake is dropped, however popular. The hook names the danger, not the answer.
+
 Before answering, list 80 candidates privately, drop every one that breaks a rule, rank the rest by how big the
 proven demand is, and return the top 25. Mix: about 15 "why does X have this detail" and 10 "what happens if / how
 does X save you" topics. Do NOT repeat or rephrase anything in the ALREADY MADE list below.

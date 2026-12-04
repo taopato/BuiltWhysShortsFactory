@@ -520,6 +520,7 @@ if os.environ.get("BW_CUSTOM_DIR") and os.path.isdir(os.environ["BW_CUSTOM_DIR"]
 
 # ------------------------------------------------------------------ scene module API (used by run_scene.py)
 
+CLEAN = os.environ.get("BW_CLEAN") == "1"
 SB = json.load(open(os.environ["BW_STORYBOARD"]))
 TL = json.load(open(os.environ["BW_TIMELINE"]))
 story = Story.from_timeline(TL)
@@ -591,6 +592,8 @@ def post(img, t):
     for ti in IMPACTS:
         if ti < t < ti + 0.5:
             img = Image.blend(img, Image.new("RGB", img.size, (150, 20, 20)), 0.24 * (1 - seg(t, ti, ti + 0.5)))
+    if CLEAN:  # long-form source: picture only; longform.py draws its own titles and subtitles beside it
+        return bloom_vignette(img)
     if story.closer and t > story.closer[0]:
         img = Image.blend(img, Image.new("RGB", img.size, (6, 10, 20)), 0.72 * seg(t, story.closer[0], story.closer[0] + 0.6))
     k = clamp01((DUR - t) / 0.4)  # fade OUT only; frame 0 is fully lit
