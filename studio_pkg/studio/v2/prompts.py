@@ -9,7 +9,11 @@ NARRATION RULES
 - 85-105 words total (hard limit 108). Sentences <= 14 words. Each line = 1-2 sentences.
 - Chapters in order: HOOK (chip "") -> PART 1 -> PART 2 -> "PLOT TWIST" -> PART 3 (4-6 chapters total) -> closer.
 - Hook: a concrete question + a surprising answer in the first 6 seconds. The hook beat must show a dramatic change
-  (crack, glow, number) because the first frame decides if people swipe.
+  (crack, glow, number) because the first frame decides if people swipe. The FIRST line is <= 9 words, names the
+  object, and starts inside the danger or mystery. Never open with "Have you ever", "Did you know", "Here's", a
+  greeting or the channel name.
+- Loop: the closer line must lead naturally back into the first hook line (the video is replayed; the most re-watched
+  BuiltWhys Short had 188% average view duration because its end flowed into its start).
 - Confident, plain, no hype words, no hedging words unless a fact needs it. Never teach defeating safety/security.
 - "claims": at least 2 claims with 2 DIFFERENT source URLs. Prefer en.wikipedia.org pages: the fact-checker must be
   able to download them (government and some manufacturer sites block automated reading).
@@ -30,7 +34,7 @@ OUTPUT JSON SHAPE
                "beat": {"type": "window", "shape": "square", "crack": true}}, ...],
  "closer": {"title": "...\\n...", "accent": ["..."], "line": "...", "beat": {...optional...}},
  "claims": [{"text": "...", "source": "https://..."}],
- "metadata": {"title": "<=60 chars, curiosity, not 'Why X Have Y'", "description": "2 sentences + Sources list",
+ "metadata": {"title": "<=60 chars; name the object AND its detail as a plain question people search, e.g. 'Why Padlocks Have a Small Drain Hole' (our 3 most-viewed titles use this form; vague titles like 'Why the Toasted Surface?' failed)", "description": "2 sentences + Sources list",
               "tags": ["8-12 tags"]}}
 """
 

@@ -59,7 +59,7 @@ WHERE TO LOOK (from what you know, do not invent):
 - Evergreen search questions people type every day: "why does X have Y", "what is the hole in X for",
   "what happens if X fails", "how does X not Y".
 Only keep a topic if you can honestly say the same question or mechanism already went big somewhere. If you are not
-sure it went viral, drop it. Never make up view counts.
+sure it went viral, drop it. Never make up view counts. If you can search the web, check each topic before keeping it.
 
 A topic is kept only when ALL of these are true:
 1. Proven demand: the question or mechanism is a known viral / evergreen one (rule above).
@@ -84,8 +84,8 @@ does X save you" topics. Do NOT repeat or rephrase anything in the ALREADY MADE 
 
 Return ONLY this JSON (no text before or after):
 {"topics":[{"topic_en":"...","topic_tr":"Turkish translation","hook":"English first sentence, max 10 words",
-"why":"Turkish, one sentence: why people will watch to the end","mechanism":"English, one sentence: what the
-drawing shows moving","proof":"Turkish, one sentence: where this question already went viral (platform / type of
+"why":"Turkish, one sentence: why people will watch to the end","mechanism":"English, 4-6 short steps joined
+with ' -> ': what the drawing shows moving, first step = the danger or mystery","proof":"Turkish, one sentence: where this question already went viral (platform / type of
 channel / trend), no invented numbers","wikipedia":"exact English Wikipedia article title"}]}
 
 ALREADY MADE (do not repeat):
@@ -266,7 +266,7 @@ def add(studio_dir: Path, text: str) -> dict[str, int]:
         s = score_item(it, research, paused, custom)
         data["topics"].append({"id": uuid.uuid4().hex[:8], "en": it["en"].strip()[:200], "tr": it.get("tr", "").strip()[:200],
                                "hook": it.get("hook", "")[:120], "why": it.get("why", "")[:200],
-                               "mechanism": it.get("mechanism", "")[:240], "proof": it.get("proof", "")[:240],
+                               "mechanism": it.get("mechanism", "")[:400], "proof": it.get("proof", "")[:240],
                                "wikipedia": re.sub(r"[^\w \-().,'’]", "", it.get("wikipedia", ""))[:120], **s,
                                "state": "pending" if s["family"] else "needs_family", "manual_rank": None,
                                "added_at": time.time(), "job": ""})
