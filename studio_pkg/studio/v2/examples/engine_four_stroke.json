@@ -1,0 +1,134 @@
+{
+ "topic_label": "ENGINE",
+ "family": "engine",
+ "chapters": [
+  {
+   "chip": "",
+   "title": "THOUSANDS OF BANGS",
+   "accent": [
+    "BANGS"
+   ],
+   "lines": [
+    "Your car engine explodes thousands of times a minute.",
+    "Each blast is timed by just four strokes."
+   ],
+   "beat": {
+    "type": "engine",
+    "mode": "hook"
+   }
+  },
+  {
+   "chip": "PART 1 · INTAKE",
+   "title": "FUEL IN",
+   "accent": [
+    "IN"
+   ],
+   "lines": [
+    "First the piston drops and pulls in air and fuel."
+   ],
+   "beat": {
+    "type": "engine",
+    "mode": "intake",
+    "event_line": 0
+   }
+  },
+  {
+   "chip": "PART 2 · COMPRESSION",
+   "title": "SQUEEZE IT",
+   "accent": [
+    "SQUEEZE"
+   ],
+   "lines": [
+    "Both valves shut, and the piston squeezes the mix into a tiny space.",
+    "Squeezed fuel burns far more violently."
+   ],
+   "beat": {
+    "type": "engine",
+    "mode": "compression",
+    "event_line": 0
+   }
+  },
+  {
+   "chip": "PART 3 · POWER",
+   "title": "THE BANG",
+   "accent": [
+    "BANG"
+   ],
+   "lines": [
+    "A spark ignites it, and the blast shoves the piston down.",
+    "This is the only stroke that makes power."
+   ],
+   "beat": {
+    "type": "engine",
+    "mode": "power",
+    "event_line": 0
+   }
+  },
+  {
+   "chip": "PART 4 · EXHAUST",
+   "title": "BURNT GAS OUT",
+   "accent": [
+    "OUT"
+   ],
+   "lines": [
+    "Then the piston rises and pushes the burnt gas out.",
+    "Four strokes take two turns of the crank."
+   ],
+   "beat": {
+    "type": "engine",
+    "mode": "exhaust",
+    "event_line": 0
+   }
+  },
+  {
+   "chip": "HISTORY",
+   "title": "OTTO, 1876",
+   "accent": [
+    "1876"
+   ],
+   "lines": [
+    "Nicolaus Otto built the first practical four-stroke engine in 1876."
+   ],
+   "beat": {
+    "type": "year",
+    "year": "1876",
+    "label": "OTTO'S FOUR-STROKE ENGINE"
+   }
+  }
+ ],
+ "closer": {
+  "title": "SUCK. SQUEEZE.\nBANG. BLOW.",
+  "accent": [
+   "BANG."
+  ],
+  "line": "Suck, squeeze, bang, blow, thousands of times a minute.",
+  "beat": {
+   "type": "engine",
+   "mode": "cycle"
+  }
+ },
+ "claims": [
+  {
+   "text": "a four-stroke engine completes intake, compression, power and exhaust over two crankshaft revolutions",
+   "source": "https://en.wikipedia.org/wiki/Four-stroke_engine"
+  },
+  {
+   "text": "Nicolaus Otto developed the first practical four-stroke internal combustion engine in 1876",
+   "source": "https://en.wikipedia.org/wiki/Nicolaus_Otto"
+  }
+ ],
+ "pool": {
+  "topic_score": 85,
+  "why": "research 2026-12-03: engine/kick-start/rotary topics demand 81-92"
+ },
+ "metadata": {
+  "title": "Your engine explodes thousands of times a minute",
+  "description": "How the four strokes of a car engine turn tiny explosions into motion.",
+  "tags": [
+   "engine",
+   "car",
+   "mechanism",
+   "fourstroke"
+  ]
+ }
+}

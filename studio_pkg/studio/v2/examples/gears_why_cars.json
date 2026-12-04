@@ -1,0 +1,120 @@
+{
+ "topic_label": "GEARS",
+ "family": "gears",
+ "chapters": [
+  {
+   "chip": "",
+   "title": "SMALL BEATS BIG",
+   "accent": [
+    "BIG"
+   ],
+   "lines": [
+    "Why can a tiny gear turn a huge one?",
+    "Because it trades speed for force."
+   ],
+   "beat": {
+    "type": "gears",
+    "mode": "hook"
+   }
+  },
+  {
+   "chip": "PART 1 · RATIO",
+   "title": "SPEED FOR FORCE",
+   "accent": [
+    "FORCE"
+   ],
+   "lines": [
+    "A twelve-tooth gear turns three times to spin a thirty-six-tooth gear once.",
+    "The big gear is slower, but has three times the turning force."
+   ],
+   "beat": {
+    "type": "gears",
+    "mode": "ratio",
+    "event_line": 1
+   }
+  },
+  {
+   "chip": "PART 2 · DIRECTION",
+   "title": "EVERY GEAR FLIPS",
+   "accent": [
+    "FLIPS"
+   ],
+   "lines": [
+    "Meshed gears always turn opposite ways.",
+    "Add a third gear, and the direction flips back."
+   ],
+   "beat": {
+    "type": "gears",
+    "mode": "train",
+    "event_line": 0
+   }
+  },
+  {
+   "chip": "PART 3 · FIRST GEAR",
+   "title": "FIRST GEAR",
+   "accent": [
+    "FIRST"
+   ],
+   "lines": [
+    "In first gear, a small gear drives a bigger one.",
+    "The wheels turn slowly but strongly."
+   ],
+   "beat": {
+    "type": "gears",
+    "mode": "first",
+    "event_line": 0
+   }
+  },
+  {
+   "chip": "PART 4 · SHIFT",
+   "title": "SHIFT UP",
+   "accent": [
+    "SHIFT"
+   ],
+   "lines": [
+    "Shift up, and a collar slides to lock a different pair.",
+    "Now a big gear drives a small one, and the wheels spin faster."
+   ],
+   "beat": {
+    "type": "gears",
+    "mode": "shift",
+    "event_line": 0
+   }
+  }
+ ],
+ "closer": {
+  "title": "SPEED OR\nFORCE.",
+  "accent": [
+   "FORCE."
+  ],
+  "line": "Every gear is a trade: speed for force, or force for speed.",
+  "beat": {
+   "type": "gears",
+   "mode": "ratio"
+  }
+ },
+ "claims": [
+  {
+   "text": "the gear ratio of two meshed gears equals the ratio of their tooth counts; the slower gear gets proportionally more torque",
+   "source": "https://en.wikipedia.org/wiki/Gear_train"
+  },
+  {
+   "text": "in a constant-mesh manual gearbox a sliding collar (dog clutch) locks the selected gear to its shaft",
+   "source": "https://en.wikipedia.org/wiki/Manual_transmission"
+  }
+ ],
+ "pool": {
+  "topic_score": 82,
+  "why": "research 2026-12-03: gearbox / clutch demand 82, gear mechanisms broad"
+ },
+ "metadata": {
+  "title": "Why a tiny gear can turn a huge one",
+  "description": "Gear ratios explained: how gears trade speed for force, why they flip direction, and how a gearbox shifts.",
+  "tags": [
+   "gears",
+   "gearbox",
+   "mechanism",
+   "engineering"
+  ]
+ }
+}

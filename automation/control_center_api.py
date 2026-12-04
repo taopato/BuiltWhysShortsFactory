@@ -9,6 +9,7 @@ import secrets
 import shutil
 import sqlite3
 import subprocess
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -153,7 +154,6 @@ class JobPatch(BaseModel):
     hashtags: str | None = None
     language: str | None = None
     platforms: str | None = None
-    quality_score: int | None = Field(None, ge=0, le=100)
     is_reserve: bool | None = None
     youtube_privacy: str | None = None
     channel_key: str | None = None
@@ -215,10 +215,12 @@ def about_page() -> HTMLResponse:
     return _public_page("About", """<h1>BuiltWhys Publisher</h1><div class="card"><p>BuiltWhys creates original,
 short educational videos about why engineered objects are designed the way they are. BuiltWhys Publisher is a
 private, owner-operated workflow for reviewing, scheduling, publishing and measuring those videos.</p><p>No third
-party can create an account or use this application.</p><p><strong>Human approval is mandatory:</strong> every video
-must pass source, asset-license, originality and duplicate checks, and the owner must watch and approve it before it
-can be scheduled.</p></div><h2>Connected publishing services</h2><p>The application uses YouTube API Services to upload
-owner-approved videos to the <a href="https://www.youtube.com/channel/UC_owbRSmCX1dtpXXN5VX3MQ">BuiltWhys channel</a>
+party can create an account or use this application.</p><p><strong>Release controls:</strong> every video must pass
+source, asset-license, originality, visual-relevance, technical and duplicate checks. The owner can approve a video
+manually; when enabled, the private quality-gate workflow can select only candidates that passed all of those checks.
+The owner can reject, revise, unschedule or disable publishing from the private dashboard.</p></div>
+<h2>Connected publishing services</h2><p>The application uses YouTube API Services to upload
+eligible BuiltWhys videos to the <a href="https://www.youtube.com/channel/UC_owbRSmCX1dtpXXN5VX3MQ">BuiltWhys channel</a>
 and retrieve owner-authorized performance data. It also supports owner-authorized Meta publishing and Google Drive
 archives.</p><p><a href="https://www.youtube.com/channel/UC_owbRSmCX1dtpXXN5VX3MQ"><img
 src="/assets/developed-with-youtube.png" alt="Developed with YouTube" style="width:170px;max-width:100%"></a></p>""")
@@ -231,7 +233,7 @@ Publisher application and its use of Google and YouTube API Services.</p><h2>Dat
 explicit OAuth consent, the application accesses the connected YouTube channel identifier, uploaded video identifiers,
 video metadata, upload status and channel/video analytics. It also creates BuiltWhys archive files in Google Drive.
 The application does not request the owner's Google password.</p><h2>How data is used</h2><p>Data is used only to
-upload owner-approved BuiltWhys videos, prevent duplicate publication, display performance reports and archive the
+upload eligible BuiltWhys videos, prevent duplicate publication, display performance reports and archive the
 owner's publication packages. Data is not sold, rented or used for advertising.</p><h2>Storage and sharing</h2><p>OAuth
 credentials and publication records are stored on a private server with restricted access. They are not exposed to
 website visitors. Data is shared only with Google/YouTube and the publishing platforms selected by the owner to perform
@@ -274,13 +276,14 @@ def login(request: Request) -> Any:
     login_values = (allowed, os.environ.get("CONTROL_CENTER_GOOGLE_CLIENT_ID", ""),
                     os.environ.get("CONTROL_CENTER_GOOGLE_CLIENT_SECRET", ""))
     configured = all(login_values) and not any(value.startswith("PENDING_") for value in login_values)
+    login_error = (
+        '<p class="error" role="alert">E-posta veya şifre hatalı. Lütfen tekrar deneyin.</p>'
+        if request.query_params.get("error") == "1" else ""
+    )
     if auth_mode == "basic":
         action = '''<form method="post" action="/auth/login">
         <input type="email" name="email" autocomplete="username" placeholder="E-posta" required>
         <input type="password" name="password" autocomplete="current-password" placeholder="Şifre" required>
-        <label style="display:flex;gap:8px;text-align:left;margin-top:14px;font-size:13px;color:#a9b0bb">
-        <input type="checkbox" required style="width:auto;margin:2px 0 0">I agree to the <a href="/terms">Terms</a>
-        and <a href="/privacy">Privacy Policy</a>.</label>
         <button class="button" type="submit">Giriş yap</button></form>'''
     else:
         action = '<a class="button" href="/auth/google">Google ile giriş yap</a>' if configured else (
@@ -294,7 +297,9 @@ def login(request: Request) -> Any:
 padding:14px;border:1px solid #30343b;border-radius:12px;background:#0a0c10;color:#fff}}.button{{box-sizing:border-box;width:100%;display:block;
 margin-top:20px;padding:14px;border:0;border-radius:12px;background:#fff;color:#111;text-decoration:none;font-weight:700;cursor:pointer}}.error{{color:#ff8b8b}}</style></head>
 <body><main class=\"card\"><div class=\"brand\">BW</div><h1>Control Center</h1>
-<p>Bu panel yalnızca BuiltWhys yöneticisine açıktır.</p>{action}</main></body></html>""")
+<p>Bu panel yalnızca BuiltWhys yöneticisine açıktır.</p>{login_error}{action}
+<p style="font-size:12px">Giriş yaparak <a href="/terms">Kullanım Koşulları</a> ve
+<a href="/privacy">Gizlilik Politikası</a>'nı kabul etmiş olursun.</p></main></body></html>""")
 
 
 @app.post("/auth/login")
@@ -379,7 +384,7 @@ def logout() -> RedirectResponse:
 def index(request: Request, credentials: HTTPBasicCredentials | None = Depends(security)) -> Any:
     if not _current_user(request):
         return RedirectResponse("/login", status_code=302)
-    return FileResponse(STATIC / "index.html")
+    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache, must-revalidate"})  # always pick up new panel versions
 
 
 @app.get("/api/me", dependencies=[Depends(authenticate)])
@@ -405,13 +410,63 @@ def dashboard() -> dict[str, Any]:
     return result
 
 
+def _roomora_health(url: str, host: str = "") -> dict[str, Any]:
+    started = time.monotonic()
+    try:
+        headers = {"Host": host} if host else {}
+        response = requests.get(url, headers=headers, timeout=5)
+        response.raise_for_status()
+        payload = response.json()
+        return {
+            "status": "ok",
+            "latency_ms": round((time.monotonic() - started) * 1000),
+            "database": payload.get("database"),
+            "detail": payload.get("status", "healthy"),
+        }
+    except (requests.RequestException, ValueError) as exc:
+        return {
+            "status": "error",
+            "latency_ms": round((time.monotonic() - started) * 1000),
+            "detail": str(exc)[:180],
+        }
+
+
+@app.get("/api/roomora/status", dependencies=[Depends(authenticate)])
+def roomora_status() -> dict[str, Any]:
+    gateway = os.environ.get("ROOMORA_GATEWAY_URL", "http://roomora-server-gateway-1")
+    production_host = os.environ.get("ROOMORA_PRODUCTION_HOST", "api.takosware.com")
+    staging_host = os.environ.get("ROOMORA_STAGING_HOST", "testapi.takosware.com")
+    ocr_url = os.environ.get("ROOMORA_OCR_HEALTH_URL", "http://roomora-server-ocr-1:8008/health")
+    production = _roomora_health(f"{gateway}/health", production_host)
+    staging = _roomora_health(f"{gateway}/health", staging_host)
+    ocr = _roomora_health(ocr_url)
+    return {
+        "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "production": production,
+        "staging": staging,
+        "ocr": ocr,
+        "healthy": all(item["status"] == "ok" for item in (production, staging, ocr)),
+    }
+
+
 @app.get("/api/jobs", dependencies=[Depends(authenticate)])
 def jobs(status_filter: str = Query("", alias="status"), q: str = "",
-         language: str = "", channel_key: str = "", view: str = "pending") -> list[dict[str, Any]]:
+         language: str = "", channel_key: str = "", view: str = "pending",
+         sort: str = "score_desc") -> list[dict[str, Any]]:
     if view not in {"pending", "pool", "rejected", "published", "all"}:
         raise HTTPException(status_code=400, detail="unsupported video pool view")
     with store() as data:
-        return data.jobs(status_filter, q, language, channel_key, view)
+        return data.jobs(status_filter, q, language, channel_key, view, sort)
+
+
+@app.get("/api/youtube/status", dependencies=[Depends(authenticate)])
+def youtube_status() -> dict[str, str]:
+    """remote_id -> privacyStatus as last seen by analytics_worker.youtube_presence (empty before the first check)."""
+    with store() as data:
+        try:
+            return {r["remote_id"]: r["privacy"] for r in data.connection.execute("SELECT remote_id, privacy FROM youtube_status")}
+        except Exception:  # noqa: BLE001 - table appears after the first presence check
+            return {}
 
 
 @app.get("/api/factory", dependencies=[Depends(authenticate)])
@@ -434,7 +489,10 @@ def factory() -> dict[str, Any]:
                 "reserve_target": int(config.get("reserve_target", 10)),
                 "weekly_publish_target": int(config.get("weekly_publish_target", 5)),
             })
-        return {"channels": channels, "publishing_requires_human_review": True}
+        return {
+            "channels": channels,
+            "approval_policy": "owner_confirmation_or_recorded_automated_quality_gate",
+        }
 
 
 @app.post("/api/jobs", dependencies=[Depends(authenticate)])
@@ -497,11 +555,12 @@ def job_action(job_id: str, request: ActionRequest) -> dict[str, Any]:
                 data.event("info", "reserve", "Video added to reserve", job_id)
                 return result
             if request.action == "unreserve":
-                return data.update_job(job_id, {"is_reserve": False})
+                return data.withdraw_approval(job_id)
             if request.action == "publish_now":
                 job_data = data.queue.get_job(job_id)
-                if job_data["status"] != "approved" or not job_data.get("human_reviewed"):
-                    raise QueueError("only a human-approved video can be queued for immediate publishing")
+                verified = bool(job_data.get("human_reviewed")) or job_data.get("approval_source") == "quality_gate"
+                if job_data["status"] != "approved" or not verified:
+                    raise QueueError("only a verified approved video can be queued for immediate publishing")
                 now = datetime.now(timezone.utc).isoformat(timespec="seconds")
                 existing = data.connection.execute(
                     "SELECT id FROM schedule_entries WHERE job_id=? AND status='planned' ORDER BY scheduled_at LIMIT 1",
@@ -638,12 +697,40 @@ def settings() -> dict[str, str]:
 @app.patch("/api/settings", dependencies=[Depends(authenticate)])
 def patch_settings(patch: SettingPatch) -> dict[str, str]:
     allowed = {
-        "timezone", "reserve_minimum", "reserve_target", "schedule_horizon_days",
+        "timezone", "pending_minimum", "pending_target",
+        "reserve_minimum", "reserve_target", "auto_approval_min_score",
+        "visual_relevance_minimum", "schedule_horizon_days",
         "auto_fill_schedule", "allow_unapproved_fallback", "publishing_enabled",
         "telegram_notifications", "max_publications_per_day",
         "localization_languages", "auto_localize_approved",
+        "published_local_retention_days", "rejected_local_retention_days",
+        "storage_cleanup_enabled",
     }
     with store() as data:
+        merged = {**data.settings(), **{key: str(value) for key, value in patch.values.items()}}
+        numeric_ranges = {
+            "pending_minimum": (5, 100), "pending_target": (5, 120),
+            "reserve_minimum": (1, 50), "reserve_target": (1, 60),
+            "auto_approval_min_score": (70, 100),
+            "visual_relevance_minimum": (65, 100),
+            "schedule_horizon_days": (7, 90),
+            "published_local_retention_days": (1, 365),
+            "rejected_local_retention_days": (1, 90),
+        }
+        for key, (minimum, maximum) in numeric_ranges.items():
+            if key in merged:
+                try:
+                    number = int(merged[key])
+                except ValueError as exc:
+                    raise HTTPException(status_code=400, detail=f"{key} must be a number") from exc
+                if not minimum <= number <= maximum:
+                    raise HTTPException(
+                        status_code=400, detail=f"{key} must be between {minimum} and {maximum}",
+                    )
+        if int(merged["pending_target"]) < int(merged["pending_minimum"]):
+            raise HTTPException(status_code=400, detail="pending_target cannot be below pending_minimum")
+        if int(merged["reserve_target"]) < int(merged["reserve_minimum"]):
+            raise HTTPException(status_code=400, detail="reserve_target cannot be below reserve_minimum")
         for key, value in patch.values.items():
             if key not in allowed:
                 raise HTTPException(status_code=400, detail=f"unsupported setting: {key}")
@@ -728,3 +815,179 @@ def refresh_analytics() -> dict[str, Any]:
 @app.exception_handler(sqlite3.Error)
 async def sqlite_error(_: Request, exc: sqlite3.Error) -> HTMLResponse:
     return HTMLResponse(str(exc), status_code=503)
+
+
+# ---- studio production line (live, step by step) -------------------------------------------------
+try:
+    from automation.studio_progress import snapshot as studio_snapshot
+except ImportError:
+    from studio_progress import snapshot as studio_snapshot
+
+
+@app.get("/api/studio/progress", dependencies=[Depends(authenticate)])
+def studio_progress() -> dict[str, Any]:
+    with store() as data:
+        rows = data.connection.execute(
+            "SELECT status, title, source_job_id, candidate_score FROM jobs WHERE source_job_id<>'' "
+            "AND status IN ('pending_review','approved') "
+            "AND replace(manifest_path, char(92), '/') LIKE '%/studio/jobs/%' ORDER BY candidate_score DESC").fetchall()
+        target = int(data.setting("studio_stock_target", "25") or 25)
+        prepaid = float(data.setting("studio_api_prepaid_usd", "5.00") or 5)
+        before = float(data.setting("studio_api_spent_before_ledger_usd", "1.06") or 0)
+    items = []
+    for r in rows:
+        try:
+            viral = json.loads((ROOT / "storage" / "studio" / "jobs" / str(r[2]) / "viral.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            viral = {}
+        items.append({"title": r[1], "status": r[0], "viral": viral.get("score"),
+                      "good": (viral.get("good") or [])[:1], "bad": (viral.get("bad") or [])[:2]})
+    stock = {"ready": len(rows), "approved": sum(1 for r in rows if r[0] == "approved"), "target": target,
+             "items": items[:12]}
+    from automation.studio_progress import api_budget
+    api_info = api_budget(ROOT / "storage" / "studio", prepaid, before, 4.0)
+    return studio_snapshot(ROOT / "storage" / "studio", stock=stock, api=api_info)
+
+
+# ---- owner topics: pasted from the owner's own Claude/Codex chats, scored for free --------------------------------
+try:
+    from automation import owner_topics as _owner_topics
+except ImportError:
+    import owner_topics as _owner_topics
+
+
+@app.get("/api/studio/topics", dependencies=[Depends(authenticate)])
+def owner_topics_view() -> dict[str, Any]:
+    return _owner_topics.view(ROOT / "storage" / "studio")
+
+
+@app.post("/api/studio/topics", dependencies=[Depends(authenticate)])
+async def owner_topics_add(request: Request) -> dict[str, Any]:
+    body = await request.json()
+    text = str((body or {}).get("text", ""))[:20000]
+    if not text.strip():
+        raise HTTPException(status_code=400, detail="Boş metin")
+    return _owner_topics.add(ROOT / "storage" / "studio", text)
+
+
+@app.post("/api/studio/topics/{topic_id}", dependencies=[Depends(authenticate)])
+async def owner_topics_action(topic_id: str, request: Request) -> dict[str, Any]:
+    body = await request.json()
+    action = str((body or {}).get("action", ""))
+    if action not in {"up", "down", "top", "skip", "restore", "delete"}:
+        raise HTTPException(status_code=400, detail="unsupported action")
+    try:
+        return _owner_topics.act(ROOT / "storage" / "studio", topic_id, action)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="topic not found") from exc
+
+
+# ---- owner drawings: new visual families drawn by the owner's own ChatGPT/Claude, previewed in the studio sandbox --
+try:
+    from automation import drawings as _drawings
+except ImportError:
+    import drawings as _drawings
+
+
+@app.get("/api/studio/drawings", dependencies=[Depends(authenticate)])
+def drawings_view() -> dict[str, Any]:
+    return _drawings.view(ROOT / "storage" / "studio")
+
+
+@app.post("/api/studio/drawings/prompt", dependencies=[Depends(authenticate)])
+async def drawings_prompt(request: Request) -> dict[str, Any]:
+    body = await request.json() or {}
+    ids = [str(x) for x in (body.get("topic_ids") or [])][:3]  # 3 topics x 4-5 modes is the most one file does well
+    topics = {t["id"]: t for t in _owner_topics.load(ROOT / "storage" / "studio").get("topics", [])}
+    def line(t: dict[str, Any]) -> str:  # topic + its first sentence + what must move: the drawing is made for this
+        out = t["en"]
+        if t.get("hook"):
+            out += f'\n  First second (narrator): "{t["hook"]}"'
+        if t.get("mechanism"):
+            out += f"\n  The drawing must show: {t['mechanism']}"
+        return out
+    return {"prompt": _drawings.prompt([line(topics[i]) for i in ids if i in topics])}
+
+
+@app.post("/api/studio/drawings", dependencies=[Depends(authenticate)])
+async def drawings_add(request: Request) -> dict[str, Any]:
+    body = await request.json() or {}
+    text = str(body.get("text", ""))[:80000]
+    if not text.strip():
+        raise HTTPException(status_code=400, detail="Boş metin")
+    try:
+        return _drawings.add(ROOT / "storage" / "studio", text, [str(x) for x in (body.get("topic_ids") or [])][:6],
+                             str(body.get("drawing_id") or ""))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="drawing not found") from exc
+
+
+@app.post("/api/studio/drawings/{drawing_id}", dependencies=[Depends(authenticate)])
+async def drawings_action(drawing_id: str, request: Request) -> dict[str, Any]:
+    body = await request.json() or {}
+    try:
+        return _drawings.act(ROOT / "storage" / "studio", drawing_id, str(body.get("action", "")),
+                             str(body.get("note", ""))[:600])
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="drawing not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/studio/drawings/{drawing_id}/preview", dependencies=[Depends(authenticate)])
+def drawings_preview(drawing_id: str) -> FileResponse:
+    path = _drawings.preview_path(ROOT / "storage" / "studio", drawing_id)
+    if not path:
+        raise HTTPException(status_code=404, detail="preview not ready")
+    return FileResponse(path, media_type="video/mp4", content_disposition_type="inline",
+                        headers={"Cache-Control": "no-cache"})
+
+
+# ---- long-form videos: 16:9 compilations of approved Shorts, planned by the owner's Claude/Codex, built in the studio
+try:
+    from automation import longform as _longform
+except ImportError:
+    import longform as _longform
+
+
+@app.get("/api/studio/longform", dependencies=[Depends(authenticate)])
+def longform_view() -> dict[str, Any]:
+    return _longform.view(ROOT / "storage" / "studio")
+
+
+@app.post("/api/studio/longform/prompt", dependencies=[Depends(authenticate)])
+async def longform_prompt(request: Request) -> dict[str, Any]:
+    body = await request.json() or {}
+    return {"prompt": _longform.prompt(ROOT / "storage" / "studio", [str(x) for x in body.get("jobs") or []])}
+
+
+@app.post("/api/studio/longform", dependencies=[Depends(authenticate)])
+async def longform_submit(request: Request) -> dict[str, Any]:
+    body = await request.json() or {}
+    try:
+        return _longform.submit(ROOT / "storage" / "studio", [str(x) for x in body.get("jobs") or []],
+                                str(body.get("text", ""))[:60000])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/studio/longform/{lid}", dependencies=[Depends(authenticate)])
+async def longform_action(lid: str, request: Request) -> dict[str, Any]:
+    body = await request.json() or {}
+    try:
+        return _longform.act(ROOT / "storage" / "studio", lid, str(body.get("action", "")))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="long video not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/studio/longform/{lid}/{kind}", dependencies=[Depends(authenticate)])
+def longform_media(lid: str, kind: str) -> FileResponse:
+    if kind not in ("video", "thumb"):
+        raise HTTPException(status_code=404, detail="not found")
+    path = _longform.media(ROOT / "storage" / "studio", lid, kind)
+    if not path:
+        raise HTTPException(status_code=404, detail="not ready")
+    return FileResponse(path, media_type="video/mp4" if kind == "video" else "image/jpeg",
+                        content_disposition_type="inline", headers={"Cache-Control": "no-cache"})

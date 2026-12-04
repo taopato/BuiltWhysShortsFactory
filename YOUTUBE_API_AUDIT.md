@@ -1,85 +1,73 @@
 # BuiltWhys YouTube API Compliance Audit
 
-This document is the truthful answer sheet and evidence checklist for the official YouTube API Services audit form.
-It is not a quota-increase request and it does not claim guaranteed monetization.
+Answer sheet and evidence checklist for the official YouTube API Services audit form
+(`https://support.google.com/youtube/contact/yt_api_form`). Updated 2026-12-04 for the current "studio" pipeline.
+Every statement must stay true; update this file when the product changes.
+
+## Kısaca (sahip için, Türkçe)
+
+- YouTube, denetimden geçmemiş Google Cloud projelerinin API ile yüklediği her videoyu **gizli**ye kilitler.
+  Bunu kodla aşmanın yolu yoktur. Tek çözüm bu formu doldurup onay almaktır.
+- Formu kanal sahibi kendi Google hesabıyla doldurur. Yanıtlar aşağıda İngilizce olarak hazırdır, kopyala-yapıştır yeterli.
+- Onay genelde birkaç hafta sürer ve e-postayla gelir. Onay gelince sunucuda
+  `YOUTUBE_API_AUDIT_APPROVED=true` açılır; bundan sonra videolar doğrudan herkese açık yüklenir.
+- Onay gelene kadar panelde **📺 Yayındaki videolarım** bölümü gizli videoları listeler. Her birinin yanındaki
+  "Herkese aç" düğmesi YouTube Studio'yu açar.
 
 ## Project and owner
 
-- API project number/name: use the Google Cloud project shown as `BuiltWhys Publisher`.
-- API client name: `BuiltWhys Publisher`.
-- Website: `https://control.builtwhys.space/about`
+- API project: the Google Cloud project shown as `BuiltWhys Publisher` (OAuth client `BuiltWhys Publisher`).
+- Website / About: `https://control.builtwhys.space/about`
 - Privacy policy: `https://control.builtwhys.space/privacy`
 - Terms: `https://control.builtwhys.space/terms`
 - Data deletion: `https://control.builtwhys.space/data-deletion`
 - YouTube channel: `BuiltWhys` (`UC_owbRSmCX1dtpXXN5VX3MQ`).
-- Users: one—the channel owner. The Control Center is not offered to third parties.
+- Users: one, the channel owner. The Control Center is not offered to anyone else.
 
-## Product description
+## Product description (paste into the form)
 
-BuiltWhys Publisher is a private, owner-operated production and publishing control panel for original short educational
-videos explaining why engineered objects have particular design features. A local model drafts a script from research
-seeds. The application records source links and asset licenses, builds a video from six distinct licensed Pexels clips
-and at least two project-generated explanatory diagrams, and checks topic, script and stock-asset duplication. The owner
-must watch the completed video and explicitly approve it before scheduling. The application then uploads only that
-owner-approved video to the owner's BuiltWhys channel and retrieves owner-authorized analytics for the dashboard.
+> BuiltWhys Publisher is a private, owner-operated production and publishing tool for one YouTube channel, BuiltWhys,
+> which publishes original English Shorts explaining how safety mechanisms and everyday machines work. The owner
+> chooses the topics. Each video is an original animated technical drawing rendered by our own code (no stock footage,
+> no third-party YouTube content). An AI model drafts a short narrated script, which is fact-checked against cited
+> public sources (mainly Wikipedia), and a local text-to-speech voice reads it. Every finished video goes to the
+> owner's review queue in the Control Center, where the owner watches it and approves, rejects or requests a
+> revision. Videos that pass automatic quality and fact checks may be approved automatically if the owner has not
+> acted within 12 hours. The tool then uploads approved videos to the owner's own channel and reads the owner's
+> channel analytics to report performance.
 
 ## API use
 
-- YouTube Data API v3: `channels.list`, `videos.insert`, `videos.list`, and `thumbnails.set`.
-- YouTube Analytics API: owner-authorized channel/video performance reports.
-- OAuth scopes: `youtube.upload`, `youtube.readonly`, and `yt-analytics.readonly`.
-- Upload frequency: normally four owner-approved Shorts per week; never bulk spam.
-- Expected users: one.
-- Expected YouTube uploads: no more than one per day under the current scheduler rule.
+- YouTube Data API v3: `videos.insert` (upload), `thumbnails.set`, `videos.list` (status and statistics of our own
+  uploads, to detect videos the owner deleted), `channels.list` (`mine=true`), and read-only `search.list` /
+  `videos.list` on public videos for weekly topic research (titles and view counts only; nothing is downloaded or
+  republished).
+- YouTube Analytics API: reports for the owner's own channel only.
+- OAuth scopes: `youtube.upload`, `youtube.readonly`, `yt-analytics.readonly`.
+- Upload frequency: at most 3 Shorts per day, typically 2. One channel, one user.
 - No scraping, view automation, artificial engagement, comment automation or subscriber automation.
-- No third-party YouTube content is downloaded or republished.
-- Video visibility is explicitly selected per video. Public/unlisted API uploads remain locked in the application until
-  YouTube confirms that the compliance audit has been approved.
 
 ## Data handling
 
-- OAuth credentials and API-derived records are stored on a private Ubuntu server protected by HTTPS, firewall rules,
-  restricted OS access and an authenticated Control Center.
-- Authorized data is displayed only to the authorizing owner.
-- Data is used only for uploads, duplicate prevention, performance reports and the owner's Drive archive.
-- Data is not sold, used for advertising or disclosed to unrelated third parties.
-- Authorization is revalidated through refresh-token use. The owner can revoke access through Google security settings.
-- A deletion request removes stored OAuth credentials, API-derived channel records and related archives as soon as
-  possible and within seven days.
+- OAuth credentials and API data are stored on a private server (HTTPS, firewall, restricted access, authenticated
+  Control Center) and shown only to the owner.
+- Data is used only for uploads, duplicate prevention, the owner's performance reports and topic research.
+- Data is not sold, used for advertising or shared with third parties.
+- The owner can revoke access in Google security settings. A deletion request removes stored OAuth credentials and
+  API-derived records within seven days.
 
-## Evidence to attach
+## Evidence to attach (fresh screenshots)
 
-1. Homepage/About screenshot showing the product description, Privacy link and official Developed with YouTube mark.
-2. Privacy Policy screenshots showing data accessed, purpose, storage/sharing, retention, Google Privacy Policy,
-   YouTube Terms and Google security-settings revocation link.
-3. Terms screenshot showing agreement to the YouTube Terms of Service.
-4. Data-deletion screenshot showing the revocation and seven-day deletion process.
-5. Google OAuth consent screenshots showing the three requested YouTube scopes.
-6. Control Center video-detail screenshot showing:
-   - originality report,
-   - per-video YouTube visibility selector,
-   - mandatory full-video human-review checkbox,
-   - Approve/Revise/Reject controls.
-7. Control Center calendar screenshot showing the limited weekly schedule.
-8. Control Center analytics screenshot showing that reports are limited to the owner's channel.
+1. About page with the product description, privacy link and the official "Developed with YouTube" mark.
+2. Privacy policy, terms and data-deletion pages.
+3. Google OAuth consent screen showing the three scopes.
+4. Control Center home ("Ana Sayfa") and the review screen: video player with Approve / Publish / Reject buttons.
+5. Published-videos screen and analytics screen (owner's channel only).
 
-Do not attach access tokens, client secrets, refresh tokens, passwords, `.env.automation`, terminal output containing
-credentials, or database files.
-
-## Form wording for the compliance explanation
-
-> The application is a private control panel used only by the owner of the BuiltWhys YouTube channel. It uploads
-> original educational Shorts after mandatory human review and retrieves owner-authorized channel analytics. Each
-> candidate records research sources and commercial-use asset licenses, uses six distinct Pexels clips plus original
-> explanatory diagrams, and is automatically checked for topic, script and media duplication. The owner must watch the
-> final render, choose its visibility, and explicitly approve it before scheduling. The system limits publication to one
-> video per day and normally schedules four per week. It does not scrape YouTube, download third-party YouTube content,
-> automate engagement, or serve third-party users.
+Never attach tokens, client secrets, passwords, `.env` files, terminal output with credentials or database files.
 
 ## Before submitting
 
-- Keep live publishing disabled until the audit is approved.
-- Confirm the OAuth consent screen is in production.
-- Confirm the four public policy URLs return HTTPS 200.
-- Take fresh screenshots after the current server deployment.
-- Use only the official form at `https://support.google.com/youtube/contact/yt_api_form`.
+- The OAuth consent screen is "In production".
+- The four policy URLs return HTTPS 200.
+- Keep `YOUTUBE_API_AUDIT_APPROVED=false` until Google's approval e-mail arrives.

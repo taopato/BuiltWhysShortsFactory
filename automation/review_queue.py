@@ -150,7 +150,6 @@ class ApprovalQueue:
             video_path=str(video),
             manifest_path=str(manifest),
             decision_note="",
-            review_action="",
         )
         return self.get_job(job_id)
 
@@ -170,7 +169,8 @@ class ApprovalQueue:
 
     def request_revision(self, job_id: str, revision_type: str) -> dict[str, Any]:
         if revision_type not in {
-            "visuals", "hybrid", "script", "topic", "hook", "voice", "subtitles", "metadata", "full"
+            "visuals", "hybrid", "script", "topic", "hook", "voice", "subtitles",
+            "metadata", "branding", "full"
         }:
             raise QueueError("unsupported revision type")
         self._transition(

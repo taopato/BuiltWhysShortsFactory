@@ -12,11 +12,15 @@ from typing import Any
 
 from brand_video import brand_video
 from review_queue import ApprovalQueue, QueueError
+from production_contract import CLIP_DURATION_SECONDS, SCENE_COUNT
 
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 API_BASE = os.environ.get("MONEYPRINTER_API_BASE", "http://127.0.0.1:8080/api/v1").rstrip("/")
-MINIMUM_UNIQUE_SCENES = 7
+# BuiltWhys narration is deliberately split into six chronological, locally
+# verified scenes. Requiring seven assets here made a fully valid six-scene
+# package impossible to render.
+MINIMUM_UNIQUE_SCENES = SCENE_COUNT
 
 
 def request_json(method: str, url: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -145,7 +149,9 @@ def render(job_id: str, pilot_dir: Path, db_path: Path) -> dict[str, Any]:
             # Stock clips already contain camera movement. A global ZoomIn made every
             # scene feel identical and also needlessly resampled real footage.
             "video_transition_mode": None,
-            "video_clip_duration": 5,
+            # Six verified scenes must cover a typical 30-36 second narration
+            # without looping the first clip at the end.
+            "video_clip_duration": CLIP_DURATION_SECONDS,
             "video_clip_speed": 1.0,
             "match_materials_to_script": True,
             "video_count": 1,

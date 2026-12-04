@@ -1,9 +1,94 @@
-> **BuiltWhys uyarlaması:** Üretim, Control Center, yayın ve 3D pilot akışlarını Türkçe
-> anlamak için [sistem mimarisi ve diyagramlar](docs/BUILTWHYS_ARCHITECTURE_TR.md),
-> [kilit pilotu değerlendirmesi](docs/LOCK_PILOT_REVIEW_TR.md) ve
-> [v3 teknik sahne şartnamesi](docs/LOCK_V3_TECHNICAL_BRIEF_TR.md) ile
-> [GitHub yayın güvenliği](docs/GITHUB_PUBLICATION_TR.md) belgelerine bakın.
-> Aşağıdaki özgün MoneyPrinterTurbo açıklaması ve MIT atfı korunmuştur.
+<div align="center">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/takosware-mark-white.png"><img src="docs/images/takosware-mark.png" width="72" alt="Takosware"></picture>
+
+# BuiltWhys Shorts Factory
+
+**Konudan yayına kadar kendi kendine çalışan bir YouTube Shorts fabrikası.**
+*A self-running factory for short explainer videos about why everyday things are built the way they are.*
+
+Tasarlayan ve geliştiren: **[Tarık Çetintürk](https://takosware.com)** · Takosware
+
+[Kanal](https://www.youtube.com/channel/UC_owbRSmCX1dtpXXN5VX3MQ) · [takosware.com](https://takosware.com) · [Mimari belgesi](docs/BUILTWHYS_ARCHITECTURE_TR.md)
+
+</div>
+
+![BuiltWhys kontrol merkezi: canlı fabrika hattı](docs/images/control-center-home.png)
+
+## Ne yapıyor?
+
+BuiltWhys, bir mekanizmanın (emniyet kemeri kilidi, düdüklü tencere valfi, asansör freni…) nasıl
+çalıştığını 30–45 saniyede anlatan İngilizce dikey videolar üretir. Sahibinin haftada bir yaptığı tek iş,
+konu ve çizim listesini panele yapıştırmaktır. Gerisini fabrika yapar:
+
+| İstasyon | Ne olur |
+|---|---|
+| 💡 **Konu** | Konular viral potansiyeline göre puanlanır; her konuya mekanizma ve Wikipedia başlığı eklenir. |
+| ✍️ **Senaryo ve bilgi kontrolü** | LLM storyboard yazar. Ayrı bir editör modeli her cümleyi bulunan kaynaklarla karşılaştırır, yanlışları düzeltir. |
+| 🎙 **Seslendirme** | Metin seslendirilir, kelime zamanları animasyona bağlanır. |
+| 🎨 **Çizim ve animasyon** | Mekanizma hazır görsel kullanılmadan kodla çizilir ve kare kare render edilir. |
+| 🎚 **Ses miksajı** | Ses, efektler ve müzik dengelenir. |
+| ⭐ **Kalite kontrolü** | Açılış gücü, tempo, görsel uyum, özgünlük ve platform kuralları 100 üzerinden puanlanır. |
+| 👀 **Onay** | Sahibi panelden izleyip onaylar. Onaylamazsa en yüksek puanlılar 12 saat sonra otomatik onaylanır. |
+| 📅 **Takvim ve yayın** | Onaylı videolar takvimdeki saatlerde YouTube, Instagram ve Facebook'a gider. |
+| 📈 **Analitik** | İzlenme verisi konu seçimini besler. YouTube'dan kaldırılan video diğer platformlardan da silinir. |
+
+## Kontrol merkezi
+
+Türkçe, tek kişilik bir panel ([control.builtwhys.space](https://control.builtwhys.space), giriş korumalı):
+
+- **Fabrika hattı:** hangi videonun hangi istasyonda olduğu canlı görünür, ayrıca kalan süre ve son denemelerin sonucu.
+- **Videoları izle ve karar ver:** videolar puana veya tarihe göre sıralanır. Tek tuşla sıraya koyulur, hemen yayınlanır ya da reddedilir.
+- **Konu ve çizim ekle:** Claude veya ChatGPT'ye verilecek hazır istemler (prompt) burada; gelen cevap yapıştırılır, sisteme alınır.
+- **Açık / koyu mod**, Takosware teması ve mobil uyum.
+
+![Video havuzu: puanlanmış videolar](docs/images/control-center-pool.png)
+
+## Mimari
+
+```mermaid
+flowchart LR
+    O[Sahip: konu + çizim] --> CC[Control Center<br/>FastAPI + vanilla JS]
+    CC --> ST[(SQLite)]
+    W[Studio worker<br/>Python] -->|Claude API: senaryo, bilgi kontrolü| W
+    W -->|render + TTS + FFmpeg| V[Video]
+    V --> I[Studio ingest<br/>kalite + puan]
+    I --> ST
+    ST --> S[Scheduler] --> P[Publisher]
+    P --> YT[YouTube]
+    P --> IG[Instagram]
+    P --> FB[Facebook]
+    A[Analytics worker] --> ST
+    YT --> A
+```
+
+Her parça sunucuda ayrı bir Docker servisidir (`control-center`, `studio-worker`, `studio-ingest`,
+`scheduler-worker`, `publisher-worker`, `analytics-worker`, yedekleme ve sağlık izleme). Önde Caddy durur.
+Ayrıntılar: [docs/BUILTWHYS_ARCHITECTURE_TR.md](docs/BUILTWHYS_ARCHITECTURE_TR.md).
+
+**Güvenlik payları:** aylık ve video başı yapay zekâ bütçe sınırı vardır. Kanıtı olmayan bilgi yayına çıkmaz.
+Sahibinin onayı yalnızca teknik bozukluklarda (ses yok, görüntü bozuk) engellenir. Gerçek yayın, bağlantı
+testleri geçmeden açılmaz.
+
+## Klasörler
+
+| Yol | İçerik |
+|---|---|
+| `automation/` | Control Center API ve paneli, kalite kapıları, zamanlayıcı, yayıncı, analitik |
+| `studio_pkg/studio/v2/` | Stüdyo: senaryo, bilgi kontrolü, çizim aileleri, render ve ses hattı |
+| `test/` | Birim ve uçtan uca testler |
+| `docs/` | Mimari ve süreç belgeleri (Türkçe) |
+
+## Atıf
+
+Bu depo [harry0703/MoneyPrinterTurbo](https://github.com/harry0703/MoneyPrinterTurbo) (MIT) projesinden
+çatallanmıştır. Stüdyo, kontrol merkezi, kalite kapıları ve yayın otomasyonu Tarık Çetintürk tarafından
+eklenmiştir. Özgün proje açıklaması ve lisans atfı aşağıda korunmuştur.
+
+---
+
+<details>
+<summary><b>Özgün MoneyPrinterTurbo README'si</b></summary>
 
 <div align="center">
 
@@ -486,3 +571,6 @@ Trying to load the model directly from the local cache, if it exists.
    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=harry0703/MoneyPrinterTurbo&type=date&legend=top-left&sealed_token=AtOR8By6GcNKd46eJLixrnucHF_99GOSBBKfc60pAm2xsDylemaYxDMcvTlPRz-G_onzDrs-hDrM0xdKkn0L6PgDin3fv02ViVtsZvgRYgk0YOzkX2KgLG8wro66VGphii-u6GNpzD8JocrqGGKvsFSpmbRqo5g-2mEDaN7-ESdtF48ZH0rDOCpoc1Mh" />
  </picture>
 </a>
+
+
+</details>

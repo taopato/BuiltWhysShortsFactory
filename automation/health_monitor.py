@@ -34,6 +34,18 @@ def check(store: ControlCenterStore) -> None:
     percent = disk.used * 100 / disk.total
     if percent >= 85:
         failures.append(f"disk usage %{percent:.1f}")
+    pending_target = int(store.setting("pending_target", "25"))
+    review_count = int(store.connection.execute(
+        """SELECT COUNT(*) count FROM jobs
+           WHERE channel_key='builtwhys' AND language='en-US'
+           AND status IN ('draft','rendering','pending_review','revision_requested')"""
+    ).fetchone()["count"])
+    empty_streak = int(store.setting("candidate_empty_streak_builtwhys", "0"))
+    if review_count < pending_target and empty_streak >= 3:
+        failures.append(
+            f"producer inventory stalled ({review_count}/{pending_target}, "
+            f"{empty_streak} empty candidate attempts)"
+        )
     if failures:
         message = "Sistem sağlık uyarısı: " + "; ".join(failures)
         last = store.connection.execute(

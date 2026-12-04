@@ -7,6 +7,11 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable
 
+try:
+    from automation.production_contract import MIN_MEANINGFUL_WORDS, SCENE_COUNT
+except ImportError:
+    from production_contract import MIN_MEANINGFUL_WORDS, SCENE_COUNT
+
 
 TOKEN_RE = re.compile(r"[a-z0-9]+", re.IGNORECASE)
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,7 +81,10 @@ def assess_job(connection, job: dict[str, Any]) -> dict[str, Any]:
     }]
     visual_puzzle = str(job.get("channel_key") or "") == "visualwhys"
     hybrid = bool(manifest.get("hybrid_template"))
+    verified_stock_only = bool(manifest.get("verified_stock_only"))
     pexels_ids = _asset_ids(stock)
+    # Studio videos are drawn entirely by the project's own renderer: no stock footage exists to count.
+    studio = bool(manifest.get("studio_original"))
 
     def check(name: str, passed: bool, detail: str, penalty: int = 0, blocking: bool = False) -> None:
         nonlocal score
@@ -86,12 +94,17 @@ def assess_job(connection, job: dict[str, Any]) -> dict[str, Any]:
             (blockers if blocking else warnings).append(detail)
 
     check("research_sources", len(sources) >= 2, f"{len(sources)} research sources recorded", 20, True)
-    minimum_assets = 7 if hybrid else 8
-    minimum_stock = 3 if hybrid else 6
-    minimum_original = 4 if hybrid else (8 if visual_puzzle else 2)
+    # The current BuiltWhys format has six chronological narration beats and
+    # six independently verified stock scenes. Older eight-scene thresholds
+    # made a valid six-scene stock-only package impossible to approve.
+    minimum_assets = 7 if hybrid else (SCENE_COUNT if verified_stock_only else 8)
+    minimum_stock = 3 if hybrid else SCENE_COUNT
+    minimum_original = 4 if hybrid else (8 if visual_puzzle else (0 if verified_stock_only else 2))
+    if studio:
+        minimum_assets, minimum_stock, minimum_original = 4, 0, 4
     check("visual_count", len(assets) >= minimum_assets, f"{len(assets)} licensed/original visual assets recorded", 20, True)
-    check("stock_variety", visual_puzzle or len(stock) >= minimum_stock,
-          "Stock footage is intentionally not used" if visual_puzzle else f"{len(stock)} distinct stock scenes recorded", 15, True)
+    check("stock_variety", visual_puzzle or studio or len(stock) >= minimum_stock,
+          "Stock footage is intentionally not used" if (visual_puzzle or studio) else f"{len(stock)} distinct stock scenes recorded", 15, True)
     check("original_visuals", len(original) >= minimum_original,
           f"{len(original)} project-generated explanatory visuals recorded", 12, True)
     check("within_video_asset_dedupe", not pexels_ids or len(pexels_ids) == len(set(pexels_ids)),
@@ -141,9 +154,19 @@ def assess_job(connection, job: dict[str, Any]) -> dict[str, Any]:
     check("script_uniqueness", max_script < 0.72, f"Closest script similarity: {max_script:.0%}{closest_label}", 28, True)
     check("cross_video_asset_dedupe", not cross_reuse, f"Reused stock clip IDs: {cross_reuse or 'none'}", 25, True)
     word_count = len(_tokens(str(job.get("script") or "")))
-    check("narrative_depth", word_count >= (20 if visual_puzzle else 65),
+    # _tokens() intentionally removes common words, so its count is lower than
+    # the spoken 45-90 word script target. Fifty meaningful tokens still
+    # represents a complete 30+ second mechanism explanation.
+    check("narrative_depth", word_count >= (20 if visual_puzzle else MIN_MEANINGFUL_WORDS),
           f"{'Storyboard' if visual_puzzle else 'Narration'} contains {word_count} meaningful words", 18, True)
 
+    # Passing work should not automatically display 100. Nearby editorial
+    # concepts and wording reduce the evidence score proportionally even when
+    # they remain safely below the hard duplicate thresholds.
+    similarity_deduction = round(max_topic * 12 + max_script * 18)
+    evidence_deduction = max(0, 3 - len(sources)) * 2
+    visual_mix_deduction = 0 if visual_puzzle or studio or original else (5 if verified_stock_only else 8)
+    score -= similarity_deduction + evidence_deduction + visual_mix_deduction
     score = max(0, min(100, score))
     status = "pass" if not blockers and score >= 75 else "blocked"
     return {
@@ -151,6 +174,9 @@ def assess_job(connection, job: dict[str, Any]) -> dict[str, Any]:
         "warnings": warnings, "closest_job_id": similar_id, "closest_job_title": similar_title,
         "metrics": {"research_sources": len(sources), "visual_assets": len(assets),
                     "stock_scenes": len(stock), "original_visuals": len(original),
-                    "topic_similarity": round(max_topic, 4), "script_similarity": round(max_script, 4)},
+                    "topic_similarity": round(max_topic, 4), "script_similarity": round(max_script, 4),
+                    "similarity_deduction": similarity_deduction,
+                    "evidence_deduction": evidence_deduction,
+                    "visual_mix_deduction": visual_mix_deduction},
         "disclaimer": "Automated evidence check; it does not guarantee platform monetization.",
     }

@@ -1,16 +1,12 @@
 [CmdletBinding()]
 param(
     [string]$Email = 'ttarikcetinturk@gmail.com',
-    [string]$EnvPath = '',
+    [string]$EnvPath = (Join-Path (Split-Path $PSScriptRoot -Parent) '.env.automation'),
     [string]$Server = 'builtwhys@65.109.139.24',
     [string]$RemoteRoot = '/opt/builtwhys'
 )
 
 $ErrorActionPreference = 'Stop'
-$scriptDirectory = Split-Path -Parent $MyInvocation.MyCommand.Path
-if ([string]::IsNullOrWhiteSpace($EnvPath)) {
-    $EnvPath = Join-Path (Split-Path $scriptDirectory -Parent) '.env.automation'
-}
 
 function Convert-ToPlainText([Security.SecureString]$Value) {
     $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Value)

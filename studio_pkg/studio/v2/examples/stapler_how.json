@@ -1,0 +1,14 @@
+{"topic_label": "STAPLER", "family": "stapler",
+ "chapters": [
+  {"chip": "", "title": "ONE PUSH", "accent": ["PUSH"], "lines": ["One push, and a staple punches through paper and folds itself shut.", "It all happens in a split second."], "beat": {"type": "stapler", "mode": "hook"}},
+  {"chip": "PART 1 · PRESS", "title": "THE PUNCH", "accent": ["PUNCH"], "lines": ["Pressing the arm first lowers the head onto the paper.", "Then a thin steel blade drives the front staple straight down."], "beat": {"type": "stapler", "mode": "press", "event_line": 1}},
+  {"chip": "PART 2 · ANVIL", "title": "THE FOLD", "accent": ["FOLD"], "lines": ["Under the paper sits the anvil, a plate with two curved grooves.", "They catch the legs and bend them inward, locking the pages."], "beat": {"type": "stapler", "mode": "fold_in", "event_line": 0}},
+  {"chip": "PLOT TWIST", "title": "TURN THE ANVIL", "accent": ["TURN"], "lines": ["Turn the anvil around, and the grooves bend the legs outward.", "That is pinning, made to pull out easily."], "beat": {"type": "stapler", "mode": "fold_out", "event_line": 0}},
+  {"chip": "PART 3 · RELOAD", "title": "NEXT IN LINE", "accent": ["NEXT"], "lines": ["Let go, and a spring pushes the next staple into place."], "beat": {"type": "stapler", "mode": "feed", "event_line": 0}}
+ ],
+ "closer": {"title": "PUNCH.\nFOLD. RELOAD.", "accent": ["FOLD."], "line": "Punch, fold, reload, every single time you press.", "beat": {"type": "stapler", "mode": "press"}},
+ "claims": [
+  {"text": "a stapler drives a staple through paper with a blade and an anvil bends the legs; many anvils can be turned to bend them outward for temporary pinning", "source": "https://en.wikipedia.org/wiki/Stapler"},
+  {"text": "staples are supplied in glued strips that a spring-loaded pusher feeds forward", "source": "https://en.wikipedia.org/wiki/Staple_(fastener)"}],
+ "pool": {"topic_score": 84, "why": "research 2026-12-03: stapler mechanism demand 87"},
+ "metadata": {"title": "The hidden trick inside every stapler", "description": "How a stapler punches, folds and reloads, and the anvil trick most people never use.", "tags": ["stapler", "mechanism", "office", "engineering"]}}

@@ -4,6 +4,7 @@ import argparse
 import os
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from control_center_store import ControlCenterStore
@@ -31,8 +32,9 @@ def publish_job(store: ControlCenterStore, job_id: str, platforms: str = "") -> 
     report = store.refresh_policy(job_id)
     quality = store.refresh_quality(job_id)
     job = store.job(job_id)
-    if report["status"] != "pass" or quality["status"] != "pass" or not job.get("human_reviewed"):
-        raise QueueError("publication blocked: originality, production quality or human review is incomplete")
+    verified = bool(job.get("human_reviewed")) or job.get("approval_source") == "quality_gate"
+    if report["status"] != "pass" or quality["status"] != "pass" or not verified:
+        raise QueueError("publication blocked: originality, production quality or approval is incomplete")
     if job["status"] == "failed":
         store.queue._transition(job_id, "pending_review")
         store.queue.decide(job_id, "approved", "Automatic publication retry")
@@ -52,10 +54,23 @@ def publish_job(store: ControlCenterStore, job_id: str, platforms: str = "") -> 
         store.record_publication(job_id, platform, "publishing")
         try:
             if platform == "youtube":
+                requested_privacy = str(job.get("youtube_privacy") or "private")
+                if store.setting("youtube_default_privacy", "private") == "public":
+                    requested_privacy = "public"
+                audit_approved = os.environ.get(
+                    "YOUTUBE_API_AUDIT_APPROVED", "false"
+                ).lower() == "true"
+                effective_privacy = requested_privacy if audit_approved else "private"
+                if requested_privacy != effective_privacy:
+                    store.event(
+                        "warning", "youtube_audit_private_fallback",
+                        "YouTube upload kept private until the API compliance audit is approved",
+                        job_id,
+                    )
                 remote_id, remote_url = publish_youtube(
                     video, job["title"] or job["topic"], text, job.get("hashtags", ""),
                     Path(job["thumbnail_path"]) if job.get("thumbnail_path") else None,
-                    job.get("youtube_privacy", "private"),
+                    effective_privacy,
                     language,
                 )
             elif platform in {"facebook", "instagram"}:
@@ -96,15 +111,63 @@ def process_due(store: ControlCenterStore) -> bool:
     if not live_enabled:
         store.heartbeat("publisher-worker", "disabled", "Live publishing safety lock is on")
         return False
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    stale_before = (now - timedelta(hours=2)).isoformat()
+    store.connection.execute(
+        """UPDATE schedule_entries SET status='failed',
+           note='Recovered interrupted publication for automatic retry',updated_at=?
+           WHERE status='publishing' AND updated_at<=? AND job_id IN (
+               SELECT id FROM jobs WHERE status IN ('approved','publish_pending','failed')
+           )""",
+        (utc_now(), stale_before),
+    )
+    store.connection.execute(
+        """UPDATE schedule_entries SET status='cancelled',
+           note='Interrupted publication is no longer eligible',updated_at=?
+           WHERE status='publishing' AND updated_at<=? AND job_id NOT IN (
+               SELECT id FROM jobs WHERE status IN ('approved','publish_pending','failed')
+           )""",
+        (utc_now(), stale_before),
+    )
+    store.connection.commit()
+    retry_minutes = max(5, int(store.setting("publication_retry_minutes", "60")))
+    retry_before = (now - timedelta(minutes=retry_minutes)).isoformat()
+    retry_window_hours = max(1, int(store.setting("publication_retry_window_hours", "72")))
+    retry_since = (now - timedelta(hours=retry_window_hours)).isoformat()
+    max_attempts = max(1, int(store.setting("publication_max_attempts", "5")))
+    store.connection.execute(
+        """UPDATE schedule_entries SET status='cancelled',
+           note='Automatic retry window expired',updated_at=?
+           WHERE status IN ('failed','publishing') AND scheduled_at<?""",
+        (utc_now(), retry_since),
+    )
+    store.connection.commit()
     row = store.connection.execute(
-        """SELECT * FROM schedule_entries WHERE status='planned' AND job_id<>''
-           AND scheduled_at<=? ORDER BY scheduled_at LIMIT 1""", (utc_now(),)
+        """SELECT s.* FROM schedule_entries s JOIN jobs j ON j.id=s.job_id
+           WHERE s.job_id<>'' AND s.scheduled_at<=? AND (
+               s.status='planned' OR (
+                   s.status='failed' AND s.updated_at<=? AND s.scheduled_at>=? AND j.status='failed'
+                   AND EXISTS (
+                       SELECT 1 FROM publications p WHERE p.job_id=s.job_id
+                       AND p.status='failed' AND p.attempts<?
+                   )
+               )
+           ) ORDER BY s.scheduled_at LIMIT 1""",
+        (utc_now(), retry_before, retry_since, max_attempts),
     ).fetchone()
     if not row:
         return False
     store.connection.execute("UPDATE schedule_entries SET status='publishing',updated_at=? WHERE id=?", (utc_now(), row["id"]))
     store.connection.commit()
-    ok = publish_job(store, row["job_id"], row["platforms"])
+    try:
+        publish_job(store, row["job_id"], row["platforms"])
+    except Exception as exc:
+        store.connection.execute(
+            "UPDATE schedule_entries SET status='failed',note=?,updated_at=? WHERE id=? AND status='publishing'",
+            (f"Automatic publication error: {exc}"[:1000], utc_now(), row["id"]),
+        )
+        store.connection.commit()
+        store.event("error", "automatic_publication_error", str(exc), row["job_id"])
     return True
 
 

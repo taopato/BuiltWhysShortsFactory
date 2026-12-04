@@ -49,7 +49,7 @@ renderDetail = function renderDetailForFastReview() {
 
   const quick = document.createElement('section');
   quick.className = 'quick-review';
-  quick.innerHTML = `<div class="review-summary"><b>Özgünlük ve para kazanma güvenliği: ${job.originality_score || 0}/100</b><b>Teknik kalite: ${job.technical_score || 0}/100</b></div><div class="platform-badges">${publicationBadges(job)}</div>`;
+  quick.innerHTML = `<div class="review-summary"><b>Özgünlük kanıtı: ${job.originality_score || 0}/100</b><b>Teknik kalite: ${job.technical_score || 0}/100</b><b>Görsel-konu uyumu: ${job.visual_relevance_score || 0}/100</b><b>Açılış gücü: ${job.hook_score || 0}/100</b></div><small>Son gerçek değerlendirme: ${date(job.quality_evaluated_at)}</small><div class="platform-badges">${publicationBadges(job)}</div>`;
   if (['pending_review', 'held'].includes(job.status)) {
     const label = document.createElement('label');
     label.innerHTML = '<input id="humanReview" type="checkbox"><span>Videoyu baştan sona izledim; anlatımı, görüntüleri ve bilgi doğruluğunu onaylıyorum.</span>';
@@ -62,6 +62,20 @@ renderDetail = function renderDetailForFastReview() {
     request.className = 'revision-request-summary';
     request.innerHTML = `<b>Bu sürümde uygulanması gereken revizyon:</b><p>${esc(job.revision_note)}</p>`;
     quick.after(request);
+  }
+  if (job.revision_plan && Object.keys(job.revision_plan).length) {
+    const plan = document.createElement('section');
+    plan.className = 'revision-request-summary';
+    const required = job.revision_plan.required_changes || [];
+    const mustShow = job.revision_plan.must_show || [];
+    const forbidden = job.revision_plan.must_not_show || [];
+    const verification = job.revision_verification || {};
+    plan.innerHTML = `<b>Sunucunun anladığı revizyon planı</b>
+      <p>${required.map(esc).join(' · ') || 'Yapılandırılmış görev bekleniyor.'}</p>
+      ${mustShow.length ? `<small>Mutlaka göster: ${mustShow.map(esc).join(', ')}</small>` : ''}
+      ${forbidden.length ? `<small>Gösterme: ${forbidden.map(esc).join(', ')}</small>` : ''}
+      <small>Son doğrulama: ${esc(verification.status || 'bekliyor')}</small>`;
+    quick.after(plan);
   }
 
   if ((job.family || []).length > 1) {
@@ -130,7 +144,6 @@ saveJob = async function saveJobWithVisibility() {
         script: document.querySelector('#editScript').value,
         description: document.querySelector('#editDescription').value,
         hashtags: document.querySelector('#editHashtags').value,
-        quality_score: Number(document.querySelector('#editQuality').value),
         language: document.querySelector('#editLanguage')?.value || state.selected.language,
         platforms,
         youtube_privacy: document.querySelector('#youtubePrivacy')?.value || 'private',
