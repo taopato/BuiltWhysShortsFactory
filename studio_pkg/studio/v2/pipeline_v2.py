@@ -212,7 +212,15 @@ def trim_words(sb, limit=WORD_LIMIT):
 
 
 def _fix_length(sb):
-    """Apply trim_words only when narration length is the sole remaining problem."""
+    """Free fixes first: over-long chapter titles lose their last words; then trim_words when narration length is
+    the sole remaining problem."""
+    for c in sb.get("chapters", []) if isinstance(sb, dict) else []:
+        title = str(c.get("title", ""))
+        while len(title) > 22 and " " in title:
+            title = title.rsplit(" ", 1)[0]
+        if title != c.get("title"):
+            c["title"] = title[:22]
+            c["accent"] = [a for a in c.get("accent", []) if a in c["title"]] or c["title"].split()[:1]
     probs = validate(sb)
     if probs and all("total narration" in p for p in probs):
         trimmed = trim_words(sb)

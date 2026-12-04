@@ -44,12 +44,55 @@ STATE_TR = {
     "published": "Yayınlandı", "rejected_by_owner": "Reddettiniz", "rejected_auto": "Kalite kontrolünde elendi",
     "failed": "Üretilemedi", "waiting_budget": "Claude bütçesi bekleniyor", "skipped": "Atlandı",
 }
-PROMPT_TR = ("BuiltWhys adlı İngilizce YouTube Shorts kanalı için 20 konu öner. Kanal, gündelik nesnelerin ve "
-             "sistemlerin içindeki gizli mühendisliği KORKU ve GERİLİM anıyla anlatıyor. Örnekler: \"What happens if "
-             "the elevator cable snaps?\", \"How does a seatbelt hold you in a crash?\". Her konu gerçek bir tehlike "
-             "veya şaşkınlık anı içersin ve mekanizması çizimle gösterilebilsin. Sadece JSON döndür: "
-             "{\"topics\":[{\"topic_en\":\"...\",\"topic_tr\":\"...\",\"hook\":\"ilk cümle, İngilizce, en çok 10 kelime\","
-             "\"why\":\"neden izlenir, Türkçe, tek cümle\"}]}")
+PROMPT_TR = """You are a YouTube Shorts strategist for BuiltWhys, an English channel of 35-45 second animated
+explainers. Every video is ONE technical cut-away drawing (dark blueprint style) that shows a hidden mechanism moving,
+with a calm narrator. No real footage, no people, no brands.
+
+WHAT ALREADY WORKS ON THIS CHANNEL (real YouTube views):
+- Why Washing Machine Drums Have Small Holes — 1,284
+- Why Coffee Cup Lids Have Raised Drinking Spouts — 1,100
+- Why Padlocks Have a Small Drain Hole Underneath — 1,056
+- Why Disposable Cups Have a Rolled Rim — 1,041
+- Why Escalator Steps Have Grooves — 1,036
+Pattern: an object EVERYONE has touched + a small detail nobody noticed + a surprising reason, often a safety one.
+
+YOUR TASK: give 25 NEW topics that will beat these. Before answering, think through 60 candidates privately and keep
+only the 25 strongest. A topic is strong when ALL of these are true:
+1. Instant recognition: a viewer in any country has seen or used the object this week (kitchen, bathroom, car,
+   street, office, airport, phone, clothes). No industrial or niche machines.
+2. Curiosity gap in the title: "Why does X have Y?", "What is the tiny Z on X for?", "What happens if X fails?".
+   The viewer must think "I never noticed that" or "wait, why?". Max 9 words, no clickbait lies.
+3. Tension: the real answer involves a danger avoided (burn, cut, crash, fire, drowning, shock, explosion, being
+   trapped) or a clever trick. Fear makes people watch to the end.
+4. Drawable: the answer is ONE mechanism that a 2D side cut-away animation can show in 4-6 steps (something
+   moves, opens, locks, melts, flows, bends). Not history, not statistics, not chemistry formulas, not opinions.
+5. Verifiable: the explanation is stated on the English Wikipedia page of the object or mechanism (a fact-checker
+   will check every sentence against Wikipedia; topics without a clear Wikipedia source fail).
+6. A first-second hook: an English sentence of max 10 words that starts in the middle of the danger or the mystery
+   ("Your cup lid has a hole you never use.").
+Mix: about 15 "why does X have this detail" topics, 10 "what happens if / how does X save you" safety topics.
+Do NOT repeat or rephrase any topic in the ALREADY MADE list below.
+
+Return ONLY this JSON (no text before or after):
+{"topics":[{"topic_en":"...","topic_tr":"Turkish translation","hook":"English first sentence, max 10 words",
+"why":"Turkish, one sentence: why people will watch to the end","mechanism":"English, one sentence: what the
+drawing shows moving","wikipedia":"exact English Wikipedia article title"}]}
+
+ALREADY MADE (do not repeat):
+"""
+
+
+def prompt_tr(studio_dir: Path) -> str:
+    """The copy-paste prompt for Claude/Codex, with every topic the factory already has so ideas never repeat."""
+    made = [t.get("en", "") for t in load(studio_dir).get("topics", [])]
+    try:
+        for d in sorted((studio_dir / "jobs").iterdir())[-150:]:
+            st = json.loads((d / "status.json").read_text(encoding="utf-8"))
+            made.append(str(st.get("topic", "")).splitlines()[0] if st.get("topic") else "")
+    except (OSError, ValueError):
+        pass
+    made = list(dict.fromkeys(m.strip() for m in made if m and m.strip()))
+    return PROMPT_TR + "\n".join(f"- {m}" for m in made[-200:])
 
 
 def _path(studio_dir: Path) -> Path:
@@ -260,4 +303,4 @@ def view(studio_dir: Path) -> dict[str, Any]:
         (out_q if state in ("pending", "needs_family", "producing", "waiting_budget") else done).append(row)
     current = next((r for r in out_q if r["state"] == "producing"), None) or \
         next((r for r in out_q if r["state"] == "pending"), None)
-    return {"current": current, "queue": out_q, "done": done, "prompt": PROMPT_TR}
+    return {"current": current, "queue": out_q, "done": done, "prompt": prompt_tr(studio_dir)}

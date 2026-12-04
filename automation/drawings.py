@@ -200,6 +200,22 @@ LAYOUT: keep the drawing inside x 60..1020, y 420..1440 (titles are above, subti
 cut-away views, thick outlines, depth with shade_rect/soft_shadow, glowing yellow (ACC) for the moving part,
 red (BAD) for danger. A viewer must understand it with the sound off.
 
+QUALITY BAR (these videos compete with millions of Shorts; a weak drawing is scrolled past in 1 second):
+- Plan first (in your head): for each topic, what is the ONE hidden part, and what must the viewer SEE happen to it?
+  Then design the modes as a story: hook (the danger or mystery, already moving at t=0, the key moment at 0.5 s) ->
+  what is inside (cut-away reveal) -> the trick working step by step -> the outcome (danger avoided, GOOD green).
+- If several topics are listed, make ONE scene per topic and name each topic's modes with its own prefix
+  (e.g. "lid_hook", "lid_flow"); each topic must still have its own dramatic hook-style mode, and MODES must also
+  contain "hook" (use the first topic's hook).
+- Recognisable shapes: draw the real object's silhouette in true proportions first (a cup looks like a cup), then
+  cut it open. Use 3-4 tones per part (shade_rect top/bottom colours, soft_shadow) so it looks solid, not flat.
+- Motion everywhere: liquids flow as moving dots, springs compress, parts slide with ease(), small idle vibration;
+  the camera ("cam") slowly zooms toward the part that matters in each mode.
+- At most 2 labels on screen at a time, each 1-2 UPPERCASE words, placed next to the part with a short dim_label or
+  line. Never cover the moving part. Numbers only if certain (e.g. "68°C" only if you are sure it is standard).
+- The key moment must be unmistakable: a red flash/impact for danger, a yellow glow for the saving part, then green.
+- Avoid: tiny details under 20 px, more than ~12 moving parts, text-heavy screens, people, faces, logos.
+
 Here is a complete, working example of the format (a different topic; do not copy its drawing):
 ```python
 {example}```

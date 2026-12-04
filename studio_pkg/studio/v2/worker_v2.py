@@ -88,25 +88,26 @@ def main():
             if PAID and last_plan != today:  # rebuild the viral pool when new research landed (no-op otherwise)
                 if topic_pool.build() is not None:  # None = no research yet: try again next round
                     last_plan = today
-            if waiting >= TARGET:
+            import owner_topics
+            mine = owner_topics.choose() if PAID else None
+            # the owner's own topics skip every daily, stock and failure limit below; only the month budget stops them
+            if not mine and waiting >= TARGET:
                 beat("idle", reason=f"{waiting} videos waiting (target {TARGET})")
-            elif made_today >= DAILY:
+            elif not mine and made_today >= DAILY:
                 beat("idle", reason=f"daily limit {DAILY} videos reached")
-            elif failed_today >= 6:
+            elif not mine and failed_today >= 6:
                 beat("idle", reason=f"{failed_today} failed attempts today; waiting until tomorrow")
-            elif PAID and not choose_local(Path(JOBS)) and sum(
+            elif not mine and PAID and not choose_local(Path(JOBS)) and sum(
                     1 for s in js_fail if s["job"].startswith("pool-") and s.get("updated", "")[:10] == today
                     and s["state"] == "failed") >= 4:  # each failed try costs <= $0.03; the $0.25 day cap is the hard stop
                 beat("idle", reason="4 paid topic attempts failed today; paused until tomorrow (raw outputs saved)")
-            elif choose_local(Path(JOBS)):  # owner-approved templates first: free
+            elif not mine and choose_local(Path(JOBS)):  # owner-approved templates: free
                 beat("producing", mode="local", api=False)
                 subprocess.run([sys.executable, os.path.join(V2, "pipeline_v2.py"), "--next-local"], check=True)
             elif not PAID:
                 beat("idle", reason="no unused local templates (paid topic engine is off)")
             else:
-                import owner_topics
-                mine = owner_topics.choose()  # the owner's pasted topics always go before the research pool
-                t = ({"topic": mine["en"], "family": mine["family"], "hook": mine.get("hook", ""),
+                t =({"topic": mine["en"], "family": mine["family"], "hook": mine.get("hook", ""),
                       "angle": mine.get("why", ""), "score": mine.get("score", 70), "demand": mine.get("demand", 50),
                       "stakes": mine.get("stakes", 0.8), "evidence": [], "owner_id": mine["id"]}
                      if mine else topic_pool.choose())

@@ -2,7 +2,7 @@
 
 Hard money rules (all in USD, from env, checked BEFORE every call with the worst case cost of that call):
   BW_MONTH_CAP  default 4.00   -> nothing runs past this in a calendar month
-  BW_DAY_CAP    default 0.25
+  BW_DAY_CAP    default 4.00 (no separate daily limit; the owner decides how many topics to load)
   BW_VIDEO_CAP  default 0.06   -> one video can never cost more than this
 If a cap would be crossed, BudgetStop is raised and the worker waits (no partial overspend).
 
@@ -18,7 +18,8 @@ SONNET = os.environ.get("BW_MODEL_AUTHOR", "claude-sonnet-5-5")
 HAIKU = os.environ.get("BW_MODEL_LIGHT", "claude-haiku-5-5")
 LEDGER = os.environ.get("BW_USAGE_LOG", "/data/storage/studio/api_usage.jsonl")
 CAPS = {"month": min(4.00, float(os.environ.get("BW_MONTH_CAP", "4.00"))),
-        "day": min(0.25, float(os.environ.get("BW_DAY_CAP", "0.25"))),
+        # no real daily cap: the owner may load 20-30 topics at once; the month cap still protects the prepaid pack
+        "day": min(4.00, float(os.environ.get("BW_DAY_CAP", "4.00"))),
         "video": min(0.06, float(os.environ.get("BW_VIDEO_CAP", "0.06")))}
 
 

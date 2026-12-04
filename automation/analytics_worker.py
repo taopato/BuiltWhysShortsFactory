@@ -319,12 +319,49 @@ def youtube_presence(store: ControlCenterStore) -> int:
     return removed
 
 
+def meta_mirror_removals(store: ControlCenterStore, limit: int = 100) -> int:
+    """The owner decided (2026-12-04): Instagram and Facebook must match YouTube. A video the owner deleted on YouTube
+    (publications.youtube status 'removed') is deleted on Instagram and Facebook too. Only our own recorded posts."""
+    token = os.environ.get("META_PAGE_ACCESS_TOKEN", "")
+    version = os.environ.get("META_GRAPH_VERSION", "v25.0")
+    if not token or os.environ.get("BW_META_MIRROR_DELETE", "1") != "1":
+        return 0
+    con = store.connection
+    rows = [dict(r) for r in con.execute(
+        """SELECT p.job_id, p.platform, p.remote_id FROM publications p
+           JOIN publications y ON y.job_id=p.job_id AND y.platform='youtube' AND y.status='removed'
+           WHERE p.platform IN ('instagram','facebook') AND p.status='published' AND p.remote_id<>''
+           LIMIT ?""", (limit,))]
+    done = 0
+    for r in rows:
+        response = requests.delete(f"https://graph.facebook.com/{version}/{r['remote_id']}",
+                                   params={"access_token": token}, timeout=30)
+        # Meta answers "does not exist ... or does not support this operation" for refusals too: only a real success
+        # or a follow-up GET that cannot find the object counts as deleted
+        gone = response.ok or not requests.get(f"https://graph.facebook.com/{version}/{r['remote_id']}",
+                                                 params={"fields": "id", "access_token": token}, timeout=30).ok
+        if not gone:
+            store.event("warning", "meta_delete_failed", f"{r['platform']} {r['job_id']}: {response.status_code}")
+            continue
+        con.execute("UPDATE publications SET status='removed', error='deleted to match YouTube', updated_at=? "
+                    "WHERE job_id=? AND platform=?", (utc_now(), r["job_id"], r["platform"]))
+        done += 1
+    con.commit()
+    if done:
+        store.event("info", "meta_removed", f"{done} Instagram/Facebook post(s) deleted to match YouTube")
+    return done
+
+
 def collect(store: ControlCenterStore) -> int:
     count = 0
     try:
         youtube_presence(store)
     except Exception as exc:
         store.event("warning", "analytics_failed", f"youtube presence: {_safe_error(exc)}")
+    try:
+        meta_mirror_removals(store)
+    except Exception as exc:
+        store.event("warning", "analytics_failed", f"meta mirror removals: {_safe_error(exc)}")
     try:
         count += youtube_channel(store)
     except Exception as exc:
