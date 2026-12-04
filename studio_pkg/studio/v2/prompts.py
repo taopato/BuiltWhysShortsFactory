@@ -11,6 +11,8 @@ NARRATION RULES
 - Hook: a concrete question + a surprising answer in the first 6 seconds. The hook beat must show a dramatic change
   (crack, glow, number) because the first frame decides if people swipe.
 - Confident, plain, no hype words, no hedging words unless a fact needs it. Never teach defeating safety/security.
+- "claims": at least 2 claims with 2 DIFFERENT source URLs. Prefer en.wikipedia.org pages: the fact-checker must be
+  able to download them (government and some manufacturer sites block automated reading).
 - Numbers only when sourced in "claims". Use real history when it exists (a famous failure is the best twist).
 - Titles: 2-4 words, ALL CAPS, <= 22 chars; accent = 1-2 title words shown in yellow. Chip: "PART 1 · WORD".
 - Closer: title = two short lines separated by \\n; line = one sentence that compresses the video.
