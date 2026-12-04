@@ -384,7 +384,7 @@ def logout() -> RedirectResponse:
 def index(request: Request, credentials: HTTPBasicCredentials | None = Depends(security)) -> Any:
     if not _current_user(request):
         return RedirectResponse("/login", status_code=302)
-    return FileResponse(STATIC / "index.html")
+    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache, must-revalidate"})  # always pick up new panel versions
 
 
 @app.get("/api/me", dependencies=[Depends(authenticate)])
