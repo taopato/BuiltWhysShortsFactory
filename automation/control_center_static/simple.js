@@ -25,6 +25,9 @@
   .sh-note{width:100%;margin-top:8px;padding:8px;border-radius:10px;background:rgba(0,0,0,.25);color:inherit;border:1px solid rgba(255,255,255,.15)}
   .sh-row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.07)}
   .sh-good{color:#50e196}.sh-bad{color:#ff8a8a}
+  .sh-box{border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:14px 18px;margin:0 0 14px;background:rgba(255,255,255,.03)}
+  .sh-boxt{font-weight:800;font-size:1.1rem}
+  .sh-todo{margin:8px 0 0;padding-left:22px;line-height:1.9;font-size:1.02rem}
   @media (max-width:700px){.sh-card{grid-template-columns:1fr}}`;
   document.head.appendChild(style);
   const e = v => (typeof esc === 'function' ? esc(String(v == null ? '' : v)) : String(v == null ? '' : v));
@@ -36,27 +39,52 @@
   }
   const viral = j => { try { return (JSON.parse(j.candidate_report || '{}').viral) || null; } catch (_) { return null; } };
 
+  const fmtDate = v => {
+    if (!v) return '';
+    const d = new Date(String(v).replace(' ', 'T') + (/[zZ+]/.test(String(v).slice(10)) ? '' : 'Z'));
+    return isNaN(d) ? '' : d.toLocaleString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  };
+  const pubDate = j => (j.publications || []).filter(x => x.status === 'published' && x.published_at)
+    .map(x => x.published_at).sort()[0] || j.published_at || '';
+  const ytOf = j => (j.publications || []).find(x => x.platform === 'youtube' && x.status === 'published' && x.remote_id);
+
   async function home() {
     mode = 'home';
-    const [p, pending, pool, pub, dw] = await Promise.all([api('/api/studio/progress'), api('/api/jobs?view=pending'),
+    const [p, pending, pool, pub, dw, tp, yt] = await Promise.all([api('/api/studio/progress'), api('/api/jobs?view=pending'),
       api('/api/jobs?view=pool'), api('/api/jobs?view=published&sort=newest'),
-      api('/api/studio/drawings').catch(() => ({ drawings: [], waiting: [] }))]);
+      api('/api/studio/drawings').catch(() => ({ drawings: [], waiting: [] })),
+      api('/api/studio/topics').catch(() => ({ queue: [] })), api('/api/youtube/status').catch(() => ({}))]);
     const dwReady = dw.drawings.filter(x => x.state === 'preview_ready' || x.state === 'fix_needed').length;
     const dwBadge = dwReady ? `<span class="sh-badge">${dwReady} hazır</span>` : '';
     const dwText = dwReady ? 'Önizleme videosu seni bekliyor. İzle ve karar ver.'
       : (dw.waiting.length ? `${dw.waiting.length} konu çizim bekliyor. ChatGPT veya Claude'a yaptır, buraya yapıştır.`
         : "Yeni bir konu için çizimi ChatGPT veya Claude'a yaptır, buraya yapıştır.");
     const views = pub.reduce((s, j) => s + Number((j.metrics || {}).views || 0), 0);
+    const hidden = pub.filter(j => { const y = ytOf(j); return y && yt[y.remote_id] === 'private'; }).length;
     const credit = p.api && p.api.prepaid ? (p.api.state === 'out_of_credit' ? 'Claude kredisi BİTTİ' : `Claude kredisi ≈ $${Number(p.api.remaining_est).toFixed(2)}`) : '';
-    root().innerHTML = `<div class="sh-hello">Merhaba 👋 Bugün ne yapalım?</div>`
-      + `<p class="sh-status">${e(p.headline)}</p>`
+    const ready = (tp.queue || []).filter(t => t.state === 'pending').length;
+    const w = p.worker || {};
+    const busy = (p.active || []).length > 0 || w.state === 'producing' || w.state === 'drawing' || w.state === 'revising';
+    const light = busy ? '🟢' : (w.state === 'error' ? '🔴' : '🟡');
+    const todo = [
+      [pending.length > 0, `🎬 <b>${pending.length} yeni video</b> seni bekliyor → "Videoları izle ve karar ver"`],
+      [dwReady > 0, `🎨 <b>${dwReady} çizim önizlemesi</b> onay bekliyor → "Çizim ekle"`],
+      [hidden > 0, `🔒 <b>${hidden} video YouTube'da gizli</b> → "Yayındaki videolarım"dan herkese aç`],
+      [ready < 3, `💡 Sırada sadece <b>${ready}</b> üretilebilir konu var → "Konu ekle" ile yenilerini ekle`],
+      [dw.waiting.length > 0 && dwReady === 0, `🎨 <b>${dw.waiting.length} konu</b> çizimi olmadığı için bekliyor → "Çizim ekle"`],
+    ].filter(x => x[0]).map(x => `<li>${x[1]}</li>`).join('');
+    root().innerHTML = `<div class="sh-hello">Merhaba 👋</div>`
+      + `<div class="sh-box"><div class="sh-boxt">${light} Fabrika şu an</div><p class="sh-status" style="margin:4px 0 0">${e(p.headline)}</p>`
+      + `<p class="sh-line">Üretime hazır konu: <b>${ready}</b> · Onayını bekleyen video: <b>${pending.length}</b> · Yayın sırasında: <b>${pool.length}</b>${credit ? ' · 💳 ' + e(credit) : ''}</p></div>`
+      + `<div class="sh-box"><div class="sh-boxt">✅ Senin yapman gerekenler</div>`
+      + (todo ? `<ol class="sh-todo">${todo}</ol>` : `<p class="sh-status" style="margin:4px 0 0">Şu an yapman gereken bir şey yok. Fabrika kendi kendine çalışıyor. 🎉</p>`)
+      + `</div>`
       + `<div class="sh-grid">`
       + `<button class="sh-big" data-go="review"><span class="ic">🎬</span><span class="t">Videoları izle ve karar ver${pending.length ? `<span class="sh-badge">${pending.length}</span>` : ''}</span><span class="d">Yeni videoları izle. Beğendiysen yayınla, beğenmediysen söyle.</span></button>`
-      + `<button class="sh-big" data-go="topics"><span class="ic">💡</span><span class="t">Konu ekle</span><span class="d">ChatGPT veya Claude'dan konu al, buraya yapıştır.</span></button>`
+      + `<button class="sh-big" data-go="topics"><span class="ic">💡</span><span class="t">Konu ekle</span><span class="d">ChatGPT veya Claude'dan konu al, buraya yapıştır. Sırada ${ready} konu var.</span></button>`
       + `<button class="sh-big" data-go="drawings"><span class="ic">🎨</span><span class="t">Çizim ekle${dwBadge}</span><span class="d">${dwText}</span></button>`
-      + `<button class="sh-big" data-go="published"><span class="ic">📺</span><span class="t">Yayındaki videolarım</span><span class="d">${pub.length} video yayında · toplam ${views} izlenme</span></button>`
+      + `<button class="sh-big" data-go="published"><span class="ic">📺</span><span class="t">Yayındaki videolarım${hidden ? `<span class="sh-badge">${hidden} gizli</span>` : ''}</span><span class="d">${pub.length} video · toplam ${views} izlenme</span></button>`
       + `</div>`
-      + `<p class="sh-line">📦 Yayına hazır sırada: <b>${pool.length}</b> video · 🎞️ Stok hedefi: ${(p.stock || {}).target || 25}${credit ? ' · 💳 ' + e(credit) : ''}</p>`
       + `<p class="sh-line"><a href="#" data-go="overview">⚙️ Gelişmiş panel</a> (ayrıntılı ayarlar, takvim, analitik)</p>`;
     bind();
   }
@@ -91,16 +119,30 @@
 
   async function published() {
     mode = 'published';
-    const pub = await api('/api/jobs?view=published&sort=newest');
+    const [pub, yt] = await Promise.all([api('/api/jobs?view=published&sort=newest'), api('/api/youtube/status').catch(() => ({}))]);
     const icon = p => ({ youtube: '▶️ YouTube', instagram: '📷 Instagram', facebook: '📘 Facebook' }[p] || p);
-    root().innerHTML = `<button class="sh-back" data-go="home">← Ana sayfa</button><div class="sh-hello">📺 Yayındaki videolarım</div>`
-      + pub.map(j => {
-        const m = j.metrics || {};
-        const links = (j.publications || []).filter(x => x.status === 'published').map(x =>
-          x.remote_url ? `<a href="${e(x.remote_url)}" target="_blank" rel="noopener">${icon(x.platform)}</a>` : icon(x.platform)).join(' · ');
-        return `<div class="sh-row"><span><b>${e(j.title || j.topic)}</b><br><span class="sh-line">${links}</span></span>`
-          + `<span style="text-align:right"><b>${Number(m.views || 0)}</b> izlenme<br><span class="sh-line">${Number(m.likes || 0)} beğeni</span></span></div>`;
-      }).join('');
+    pub.sort((a, b) => String(pubDate(b)).localeCompare(String(pubDate(a))));
+    const hidden = pub.filter(j => { const y = ytOf(j); return y && yt[y.remote_id] === 'private'; });
+    let h = `<button class="sh-back" data-go="home">← Ana sayfa</button><div class="sh-hello">📺 Yayındaki videolarım</div>`
+      + `<p class="sh-line">YouTube'da sildiğin videolar birkaç saat içinde buradan da kendiliğinden kalkar.</p>`;
+    if (hidden.length) {
+      h += `<div class="sh-box"><div class="sh-boxt">🔒 YouTube'da gizli duran videolar (${hidden.length})</div>`
+        + `<p class="sh-line">YouTube, otomatik yüklenen videoları şimdilik gizli yayınlıyor. Her birinin yanındaki düğmeye bas, `
+        + `açılan YouTube Studio sayfasında <b>Görünürlük → Herkese açık → Kaydet</b> yap.</p>`
+        + hidden.map(j => `<div class="sh-row"><span><b>${e(j.title || j.topic)}</b><br><span class="sh-line">${e(fmtDate(pubDate(j)))}</span></span>`
+          + `<span><a class="sh-btn sh-go" style="text-decoration:none;display:inline-block" target="_blank" rel="noopener" href="https://studio.youtube.com/video/${e(ytOf(j).remote_id)}/edit">Herkese aç ↗</a></span></div>`).join('')
+        + `</div>`;
+    }
+    h += pub.map(j => {
+      const m = j.metrics || {};
+      const y = ytOf(j);
+      const lock = y && yt[y.remote_id] === 'private' ? ' <span class="sh-bad">🔒 gizli</span>' : (y && yt[y.remote_id] === 'unlisted' ? ' <span class="sh-bad">liste dışı</span>' : '');
+      const links = (j.publications || []).filter(x => x.status === 'published').map(x =>
+        x.remote_url ? `<a href="${e(x.remote_url)}" target="_blank" rel="noopener">${icon(x.platform)}</a>` : icon(x.platform)).join(' · ');
+      return `<div class="sh-row"><span><b>${e(j.title || j.topic)}</b>${lock}<br><span class="sh-line">📅 ${e(fmtDate(pubDate(j)) || 'tarih yok')} · ${links}</span></span>`
+        + `<span style="text-align:right;white-space:nowrap"><b>${Number(m.views || 0)}</b> izlenme<br><span class="sh-line">${Number(m.likes || 0)} beğeni</span></span></div>`;
+    }).join('');
+    root().innerHTML = h;
     bind();
   }
 

@@ -459,6 +459,16 @@ def jobs(status_filter: str = Query("", alias="status"), q: str = "",
         return data.jobs(status_filter, q, language, channel_key, view, sort)
 
 
+@app.get("/api/youtube/status", dependencies=[Depends(authenticate)])
+def youtube_status() -> dict[str, str]:
+    """remote_id -> privacyStatus as last seen by analytics_worker.youtube_presence (empty before the first check)."""
+    with store() as data:
+        try:
+            return {r["remote_id"]: r["privacy"] for r in data.connection.execute("SELECT remote_id, privacy FROM youtube_status")}
+        except Exception:  # noqa: BLE001 - table appears after the first presence check
+            return {}
+
+
 @app.get("/api/factory", dependencies=[Depends(authenticate)])
 def factory() -> dict[str, Any]:
     catalog = load_catalog()

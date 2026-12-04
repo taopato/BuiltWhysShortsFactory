@@ -280,8 +280,51 @@ def meta_channels(store: ControlCenterStore) -> int:
     return count
 
 
+def youtube_presence(store: ControlCenterStore) -> int:
+    """Videos the owner deleted on YouTube leave the panel; private/public state is recorded for the panel.
+    Uses videos.list (owner OAuth sees its private videos too), 50 ids per call. Returns how many were removed."""
+    con = store.connection
+    con.execute("""CREATE TABLE IF NOT EXISTS youtube_status (
+        remote_id TEXT PRIMARY KEY, job_id TEXT NOT NULL DEFAULT '', privacy TEXT NOT NULL DEFAULT '',
+        checked_at TEXT NOT NULL)""")
+    rows = [dict(r) for r in con.execute(
+        "SELECT job_id, remote_id FROM publications WHERE platform='youtube' AND status='published' AND remote_id<>''")]
+    ids = list(dict.fromkeys(r["remote_id"] for r in rows))
+    found: dict[str, str] = {}
+    for i in range(0, len(ids), 50):
+        response = requests.get(
+            "https://www.googleapis.com/youtube/v3/videos",
+            params={"part": "status", "id": ",".join(ids[i:i + 50]), "maxResults": 50}, headers=headers(), timeout=30,
+        )
+        response.raise_for_status()
+        for item in response.json().get("items", []):
+            found[item["id"]] = str(item.get("status", {}).get("privacyStatus", ""))
+    if ids and not found:  # nothing at all came back: wrong account or API trouble, never mass-remove on that
+        raise RuntimeError("YouTube returned none of our videos; presence check skipped")
+    now = utc_now()
+    removed = 0
+    for r in rows:
+        if r["remote_id"] in found:
+            con.execute("""INSERT INTO youtube_status(remote_id, job_id, privacy, checked_at) VALUES (?,?,?,?)
+                           ON CONFLICT(remote_id) DO UPDATE SET privacy=excluded.privacy, checked_at=excluded.checked_at""",
+                        (r["remote_id"], r["job_id"], found[r["remote_id"]], now))
+            continue
+        con.execute("UPDATE publications SET status='removed', error='deleted on YouTube by the owner', updated_at=? "
+                    "WHERE job_id=? AND platform='youtube'", (now, r["job_id"]))
+        con.execute("UPDATE jobs SET status='removed', updated_at=? WHERE id=?", (now, r["job_id"]))
+        removed += 1
+    con.commit()
+    if removed:
+        store.event("info", "youtube_removed", f"{removed} video(s) deleted on YouTube were removed from the panel")
+    return removed
+
+
 def collect(store: ControlCenterStore) -> int:
     count = 0
+    try:
+        youtube_presence(store)
+    except Exception as exc:
+        store.event("warning", "analytics_failed", f"youtube presence: {_safe_error(exc)}")
     try:
         count += youtube_channel(store)
     except Exception as exc:

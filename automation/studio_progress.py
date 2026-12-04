@@ -24,7 +24,7 @@ FAMILY_TR = {"elevator": "asansör", "locks": "kilit", "pressure_shape": "basın
 REASONS = [  # worker's technical reason -> one plain Turkish sentence for the owner
     ("videos waiting", "Stok dolu, şimdilik yeni video gerekmiyor."),
     ("daily limit", "Bugünkü video sınırı doldu, yarın devam edecek."),
-    ("paid topic attempts failed", "Bugün iki deneme başarısız oldu, yarın yeniden deneyecek."),
+    ("paid topic attempts failed", "Bugün 4 deneme başarısız oldu, yarın yeni konularla devam edecek."),
     ("failed attempts today", "Bugün çok deneme başarısız oldu, yarın devam edecek."),
     ("no drawable topic", "Çizebildiğimiz yeni konu kalmadı. “🎨 Çizim ekle” ile yeni çizim ekleyebilirsin."),
     ("no unused local templates", "Hazır şablon kalmadı."),

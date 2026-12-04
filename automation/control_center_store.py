@@ -693,7 +693,8 @@ class ControlCenterStore:
         elif view_filter == "rejected":
             clauses.append("status IN ('rejected','failed')")
         elif view_filter == "published":
-            clauses.append("(status='published' OR EXISTS (SELECT 1 FROM publications p WHERE p.job_id=jobs.id AND p.status='published'))")
+            # 'removed' = the owner deleted it on YouTube (analytics_worker.youtube_presence): gone from the panel too
+            clauses.append("status<>'removed' AND (status='published' OR EXISTS (SELECT 1 FROM publications p WHERE p.job_id=jobs.id AND p.status='published'))")
         elif status:
             clauses.append("status=?")
             values.append(status)

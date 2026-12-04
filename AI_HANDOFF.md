@@ -62,6 +62,22 @@ Bu dosya BuiltWhys Shorts Factory üzerinde çalışan tüm yapay zekâ ajanlar�
 
 ## Kayıtlar (en yeni en üstte)
 
+### 2026-12-04 akşam — Claude (Claude Code)
+- **Neden video çıkmıyordu:** Ücretli konular doğruluk kontrolünde düşüyordu. Kaynak metni HTML menü çöpüydü,
+  uydurma URL'ler yanlış sayfalara gidiyordu, Wikipedia 429 veriyordu. Bugün 4 hatadan sonra worker bütün gün durdu.
+- **Düzeltme (`pipeline_v2.py`):**
+  - `ground()`: senaryo yazılmadan önce konunun Wikipedia makalelerini bulur (başlık eşleşmesi sıkı). Yazar yalnızca
+    bu kaynaklardaki bilgileri kullanır. 7 güvenlik konusunda doğru makaleler bulundu: Table saw/SawStop, Airbag,
+    Fire sprinkler, Oxygen mask, Microwave, Earthquake valve, Relief valve.
+  - Kaynak metni Wikipedia API'sinden alınır; konu dışı sayfa olursa (`on_topic`) reddedilir. 429'da Retry-After
+    beklenir. Başka User-Agent deneme yolu kapalıdır, deneme.
+  - Anlatım 106 kelimeyi aşarsa ücretsiz kısaltılır (`trim_words`).
+- `worker_v2.py`: ücretli hata eşiği 4. Onaylanan çizimden önceki hatalar sayılmaz.
+- **Panel:** Yayındaki videolarda tarih var. YouTube'dan silinen videolar `analytics_worker.youtube_presence` ile
+  `removed` olur ve panelden düşer (44 video düştü). Gizli videolar "Herkese aç" bağlantısıyla listelenir.
+- **YouTube gizli yükleme:** E-posta değil, API denetim formu gerekiyor. Ayrıntılar `YOUTUBE_API_AUDIT.md` dosyasında.
+- Başarısız 5 iş `studio/failed_backup/` klasörüne taşındı. Konuları `pending` durumuna geri alındı.
+
 ### 2026-12-04 öğleden sonra — Claude (Claude Code)
 - Panel açılışı artık **🏠 Ana Sayfa** (`control_center_static/simple.js`). Dört büyük düğme var:
   Videoları izle ve karar ver / Konu ekle / Çizim ekle / Yayındaki videolarım. Eski panel "Gelişmiş" olarak duruyor.

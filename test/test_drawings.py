@@ -190,5 +190,19 @@ class DrawingTests(unittest.TestCase):
         self.assertEqual([c["beat"]["mode"] for c in sb["chapters"]], ["hook", "flow", "heat", "melt"])
 
 
+    def test_long_narration_is_trimmed_for_free(self):
+        pipe = load("pipeline_v2", "pipe")
+        long = "one two three four five six seven eight nine ten eleven twelve."
+        sb = {"chapters": [{"lines": [long, long], "beat": {"type": "stat"}}] +
+              [{"lines": [long, long, "short end."], "beat": {"type": "x", "event_line": 2}} for _ in range(3)],
+              "closer": {"line": long}}
+        out = pipe.trim_words(sb)
+        self.assertLessEqual(pipe.narration_words(out), pipe.WORD_LIMIT)
+        self.assertEqual(out["chapters"][0]["lines"], [long, long])  # the hook is never cut
+        self.assertEqual(out["closer"], sb["closer"])
+        for c in out["chapters"][1:]:
+            self.assertEqual(c["lines"][c["beat"]["event_line"]], "short end.")  # the event line survives
+
+
 if __name__ == "__main__":
     unittest.main()
