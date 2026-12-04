@@ -818,8 +818,18 @@ except ImportError:
 def studio_progress() -> dict[str, Any]:
     with store() as data:
         rows = data.connection.execute(
-            "SELECT status FROM jobs WHERE source_job_id<>'' AND status IN ('pending_review','approved') "
-            "AND replace(manifest_path, char(92), '/') LIKE '%/studio/jobs/%'").fetchall()
+            "SELECT status, title, source_job_id, candidate_score FROM jobs WHERE source_job_id<>'' "
+            "AND status IN ('pending_review','approved') "
+            "AND replace(manifest_path, char(92), '/') LIKE '%/studio/jobs/%' ORDER BY candidate_score DESC").fetchall()
         target = int(data.setting("studio_stock_target", "25") or 25)
-    stock = {"ready": len(rows), "approved": sum(1 for r in rows if r[0] == "approved"), "target": target}
+    items = []
+    for r in rows:
+        try:
+            viral = json.loads((ROOT / "storage" / "studio" / "jobs" / str(r[2]) / "viral.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            viral = {}
+        items.append({"title": r[1], "status": r[0], "viral": viral.get("score"),
+                      "good": (viral.get("good") or [])[:1], "bad": (viral.get("bad") or [])[:2]})
+    stock = {"ready": len(rows), "approved": sum(1 for r in rows if r[0] == "approved"), "target": target,
+             "items": items[:12]}
     return studio_snapshot(ROOT / "storage" / "studio", stock=stock)

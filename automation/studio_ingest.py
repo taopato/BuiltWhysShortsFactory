@@ -189,9 +189,14 @@ def ingest_one(store: ControlCenterStore, studio_jobs: Path, name: str, now: dat
     recent = recent_families(store, studio_jobs)
     seen_week = families_since(store, studio_jobs, now, days=7, exclude=job_id)
     rank = scoring.ranking_score(components, recent, str(sb.get("family", "")), seen_week)
+    viral = scoring.viral_estimate(components=components, timeline=read_json(job_dir / "timeline.json", {}) or {},
+                                   storyboard=sb, duration=duration, auto_qa=auto_qa)
+    write_json(job_dir / "viral.json", viral)
+    rank = round(0.7 * rank + 0.3 * viral["score"])
     store.update_job(job_id, {"candidate_score": rank,
                               "candidate_report": json.dumps({"components": components, "ranking": rank,
-                                                              "formula": scoring.WEIGHTS}, ensure_ascii=False)})
+                                                              "viral": viral, "formula": scoring.WEIGHTS},
+                                                             ensure_ascii=False)})
     store.event("info", "studio_ingested",
                 f"Studio video ingested: rank {rank}, policy {policy['status']}, quality {quality['status']}", job_id)
     status = read_json(job_dir / "status.json", {})

@@ -95,6 +95,14 @@
     html += `<div class="sp-stock"><span>Hazır video stoku</span><b>${ready} / ${target}</b>`
       + `<small class="sp-muted">${st.approved || 0} tanesi onaylı</small></div>`
       + `<div class="sp-bar sp-bar-stock"><i style="width:${fill}%"></i></div>`;
+    if ((st.items || []).length) {
+      const badge = v => v == null ? '<span class="sp-muted">—</span>'
+        : `<b class="${v >= 75 ? 'sp-ok' : v >= 60 ? 'sp-wait' : 'sp-bad'}">${v}</b>`;
+      html += `<div class="sp-next"><span class="sp-muted">Stoktaki videolar · viral tahmini</span>${st.items.map(it =>
+        `<div class="sp-row"><span>${e(it.title)}${it.status === 'approved' ? ' <span class="sp-ok">· onaylı</span>' : ''}`
+        + `${(it.bad || []).length ? `<br><small class="sp-bad">${e(it.bad[0])}</small>` : (it.good || []).length ? `<br><small class="sp-ok">${e(it.good[0])}</small>` : ''}</span>`
+        + `${badge(it.viral)}</div>`).join('')}</div>`;
+    }
     if ((d.next_topics || []).length) {
       html += `<div class="sp-next"><span class="sp-muted">Sıradaki konular</span><ol>${d.next_topics.map(t =>
         `<li>${e(t.topic)} <span class="sp-muted">· ${e(t.family)}</span></li>`).join('')}</ol></div>`;
@@ -114,7 +122,8 @@
       html += `<div class="sp-sub"><h4>Son biten işler</h4>${d.recent.map(j => {
         const ok = j.result === 'ready_for_review';
         const took = j.finished && j.started ? dur(Math.round(j.finished - j.started)) : '';
-        const why = !ok && j.reason ? `<br><small class="sp-bad">${e(j.reason)}</small>` : '';
+        let why = !ok && j.reason ? `<br><small class="sp-bad">${e(j.reason)}</small>` : '';
+        if (j.viral && j.viral.score != null) why += `<br><small class="sp-muted">Viral tahmini ${j.viral.score}</small>`;
         return `<div class="sp-row"><span>${e(j.title)}${j.kind === 'revision' ? ' <span class="sp-muted">(revizyon)</span>' : ''}${why}</span>`
           + `<span><b class="${ok ? 'sp-ok' : 'sp-bad'}">${e(j.result_label)}</b> <span class="sp-muted">${took}</span></span></div>`;
       }).join('')}</div>`;

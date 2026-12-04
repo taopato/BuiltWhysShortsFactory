@@ -116,3 +116,53 @@ def studio_scores_for_gate(c: dict[str, int], factual: int = 88) -> dict[str, in
     return {"visual_relevance": c["visual_relevance"], "alignment": c["alignment"],
             "visual_interest": c["visual_interest"], "hook": c["hook"], "topic_interest": c["topic_interest"],
             "narrative": c["alignment"], "mechanism": c["visual_relevance"], "factual": factual, "overall": overall}
+
+
+# ---------------------------------------------------------------- free in-house virality estimate
+# Higgsfield's predictor turned out to be paid (owner declined, 2026-12-04). This estimate uses only what we measure;
+# its weights get calibrated against real YouTube retention once published videos have analytics.
+VIRAL_WEIGHTS = {"hook": 0.35, "topic": 0.25, "pacing": 0.20, "length": 0.20}
+
+
+def _change_points(timeline: dict[str, Any]) -> list[float]:
+    pts = {0.0}
+    pts |= {float(c.get("t0", 0)) for c in timeline.get("chapters", [])}
+    pts |= {float(l.get("start", 0)) for l in timeline.get("lines", [])}
+    if timeline.get("closer"):
+        pts.add(float(timeline["closer"].get("t0", 0)))
+    return sorted(pts)
+
+
+def viral_estimate(*, components: dict[str, int], timeline: dict[str, Any], storyboard: dict[str, Any],
+                   duration: float, auto_qa: dict[str, Any]) -> dict[str, Any]:
+    """0-100 estimate of how well a Short will hold viewers, with plain Turkish reasons."""
+    good, bad = [], []
+    hook = components.get("hook", 0)
+    (good if hook >= 80 else bad).append("Açılış güçlü: ilk saniyede hareket ve merak var" if hook >= 80
+                                           else f"Açılış zayıf ({hook}/100): ilk saniye daha çarpıcı olmalı")
+    pool = storyboard.get("pool") or {}
+    first = ((storyboard.get("chapters") or [{}])[0].get("lines") or [""])[0]
+    stakes = float(pool.get("stakes", 0.8 if STAKES.search(first) else 0.4))
+    topic = _clamp(0.5 * stakes * 100 + 0.5 * components.get("topic_interest", 70))
+    (good if stakes >= 0.6 else bad).append("Konu merak/tehlike içeriyor" if stakes >= 0.6
+                                            else "Konu sıradan bir 'nasıl çalışır'; gerilim az")
+    pts = _change_points(timeline)
+    gaps = [b - a for a, b in zip(pts, pts[1:])] + [max(0.0, duration - pts[-1])]
+    longest = max(gaps) if gaps else 0.0
+    still = float(auto_qa.get("longest_still_s", 0.0))
+    pacing = _clamp(100 - max(0.0, longest - 4.0) * 15 - max(0.0, still - 1.0) * 20)
+    (good if pacing >= 80 else bad).append(f"Tempo iyi: en uzun sakin an {longest:.1f} sn" if pacing >= 80
+                                           else f"{longest:.1f} sn boyunca yeni bir şey olmuyor: izleyici burada kaçabilir")
+    if duration <= 35:
+        length = 100
+    elif duration <= 45:
+        length = 100 - (duration - 35) * 2.5
+    else:
+        length = 75 - (duration - 45) * 4
+    length = _clamp(length)
+    (good if duration <= 40 else bad).append(f"Süre iyi: {duration:.0f} sn" if duration <= 40
+                                             else f"{duration:.0f} sn uzun: 35 sn altı daha çok izlenir")
+    score = _clamp(sum(VIRAL_WEIGHTS[k] * v for k, v in
+                       {"hook": hook, "topic": topic, "pacing": pacing, "length": length}.items()))
+    return {"score": score, "parts": {"hook": hook, "topic": topic, "pacing": pacing, "length": length},
+            "good": good, "bad": bad, "weights": VIRAL_WEIGHTS, "model": "inhouse-v1"}

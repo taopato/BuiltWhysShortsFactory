@@ -76,7 +76,10 @@ def job_view(job_dir: Path, now: float) -> dict[str, Any]:
     updated = float(prog.get("updated") or 0)
     if rp.get("total") and (job_dir / "render_progress.json").exists():
         updated = max(updated, (job_dir / "render_progress.json").stat().st_mtime)
+    viral = _read(job_dir / "viral.json", {}) or {}
     return {
+        "viral": {"score": viral.get("score"), "good": (viral.get("good") or [])[:2], "bad": (viral.get("bad") or [])[:2]}
+        if viral else None,
         "job": job_dir.name, "title": prog.get("title") or job_dir.name, "kind": prog.get("kind", "new"),
         "overall": 100 if result == "ready_for_review" else round(overall), "steps": steps,
         "eta_seconds": None if result else round(remaining), "result": result,
