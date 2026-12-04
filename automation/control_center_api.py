@@ -899,7 +899,14 @@ async def drawings_prompt(request: Request) -> dict[str, Any]:
     body = await request.json() or {}
     ids = [str(x) for x in (body.get("topic_ids") or [])][:6]
     topics = {t["id"]: t for t in _owner_topics.load(ROOT / "storage" / "studio").get("topics", [])}
-    return {"prompt": _drawings.prompt([topics[i]["en"] for i in ids if i in topics])}
+    def line(t: dict[str, Any]) -> str:  # topic + its first sentence + what must move: the drawing is made for this
+        out = t["en"]
+        if t.get("hook"):
+            out += f'\n  First second (narrator): "{t["hook"]}"'
+        if t.get("mechanism"):
+            out += f"\n  The drawing must show: {t['mechanism']}"
+        return out
+    return {"prompt": _drawings.prompt([line(topics[i]) for i in ids if i in topics])}
 
 
 @app.post("/api/studio/drawings", dependencies=[Depends(authenticate)])

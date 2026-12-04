@@ -122,6 +122,10 @@ def main():
                     beat("producing", topic=t["topic"], job=jid, score=t["score"])
                     hint = (f"{t['topic']}\nUse visual family: {t['family']}. Hook idea: {t.get('hook', '')}. "
                             f"Why viewers click: {t.get('angle', '')}")
+                    if mine and mine.get("mechanism"):
+                        hint += f"\nThe drawing shows: {mine['mechanism']}"
+                    if mine and mine.get("wikipedia"):  # the owner's AI named the exact source article
+                        hint += f"\nWikipedia article: {mine['wikipedia']}"
                     env = dict(os.environ, BW_POOL_META=json.dumps({"topic_score": t["score"], "demand": t["demand"],
                                                                      "stakes": t.get("stakes", 0.8),
                                                                      "evidence": t.get("evidence", [])[:2]}))

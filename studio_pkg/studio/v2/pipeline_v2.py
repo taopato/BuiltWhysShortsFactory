@@ -287,6 +287,14 @@ def ground(job, topic, n=3, limit=2200):
         return a == b or (len(a) >= 4 and len(b) >= 4 and a[:4] == b[:4])
 
     try:
+        # pass 0: the article the owner's topic AI named ("Wikipedia article: Fire sprinkler"), if it exists
+        m = re.search(r"^Wikipedia article:\s*(.+)$", topic, re.M)
+        if m:
+            title = m.group(1).strip().strip('"').replace(" ", "_")[:120]
+            text, url = wiki_article(f"https://en.wikipedia.org/wiki/{title}")
+            if text and len(text.split()) > 120 and on_topic(text, question):
+                seen.add(title.replace("_", " "))
+                out.append({"url": url, "excerpt": relevant(text, topic, limit)})
         # pass 1: all key words at once; keep titles made mostly of the topic's words ("Earthquake valve",
         # "Water heating", "Table saw") and skip loose ones ("Natural gas", "Safety valve")
         for h in _wiki_api("en", action="query", list="search", srsearch=" ".join(keys)[:250], srlimit=6)["query"]["search"]:

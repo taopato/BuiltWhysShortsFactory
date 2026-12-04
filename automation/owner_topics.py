@@ -92,7 +92,14 @@ def prompt_tr(studio_dir: Path) -> str:
     except (OSError, ValueError):
         pass
     made = list(dict.fromkeys(m.strip() for m in made if m and m.strip()))
-    return PROMPT_TR + "\n".join(f"- {m}" for m in made[-200:])
+    have = [f"- {c.get('draws') or c.get('title_tr')} (keywords: {', '.join(c.get('keywords', [])[:12])})"
+            for c in _custom(studio_dir).values()]
+    have += [f"- {f}: {', '.join(k)}" for f, k in FAMILY_KEYWORDS.items()]
+    reuse = ("\n\nDRAWINGS WE ALREADY HAVE: about 8 of your 25 topics should be NEW questions these existing drawings "
+             "can show (use their keywords in the title); they go into production the same day:\n" + "\n".join(have)
+             ) if have else ""
+    return PROMPT_TR.replace("\nALREADY MADE (do not repeat):\n", reuse + "\n\nALREADY MADE (do not repeat):\n") \
+        + "\n".join(f"- {m}" for m in made[-200:])
 
 
 def _path(studio_dir: Path) -> Path:
@@ -139,7 +146,9 @@ def parse(text: str) -> list[dict[str, str]]:
                     en = r.get("topic_en") or r.get("topic") or r.get("title") or r.get("question") or r.get("en") or ""
                     tr = r.get("topic_tr") or r.get("tr") or r.get("turkce") or r.get("turkish") or ""
                     items.append({"en": str(en), "tr": str(tr), "hook": str(r.get("hook", "")),
-                                  "why": str(r.get("why") or r.get("neden") or "")})
+                                  "why": str(r.get("why") or r.get("neden") or ""),
+                                  "mechanism": str(r.get("mechanism") or r.get("visual") or ""),
+                                  "wikipedia": str(r.get("wikipedia") or r.get("wiki") or "")})
             if items:
                 return [i for i in items if i["en"].strip()]
         except ValueError:
@@ -245,7 +254,9 @@ def add(studio_dir: Path, text: str) -> dict[str, int]:
             continue
         s = score_item(it, research, paused, custom)
         data["topics"].append({"id": uuid.uuid4().hex[:8], "en": it["en"].strip()[:200], "tr": it.get("tr", "").strip()[:200],
-                               "hook": it.get("hook", "")[:120], "why": it.get("why", "")[:200], **s,
+                               "hook": it.get("hook", "")[:120], "why": it.get("why", "")[:200],
+                               "mechanism": it.get("mechanism", "")[:240],
+                               "wikipedia": re.sub(r"[^\w \-().,'’]", "", it.get("wikipedia", ""))[:120], **s,
                                "state": "pending" if s["family"] else "needs_family", "manual_rank": None,
                                "added_at": time.time(), "job": ""})
         have.add(_norm(it["en"]))

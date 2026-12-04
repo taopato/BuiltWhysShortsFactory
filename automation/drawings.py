@@ -303,7 +303,7 @@ def active_families(studio_dir: Path) -> dict[str, dict[str, Any]]:
             continue
         if not problems and meta["FAMILY"] not in out:
             out[meta["FAMILY"]] = {"id": m["id"], "title_tr": meta["TITLE_TR"], "keywords": [k.lower() for k in meta["KEYWORDS"]],
-                                   "topic_ids": list(m.get("topic_ids") or [])}
+                                   "topic_ids": list(m.get("topic_ids") or []), "draws": str(meta.get("DRAWS", ""))[:300]}
     return out
 
 
