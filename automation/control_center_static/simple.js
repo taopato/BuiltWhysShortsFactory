@@ -48,6 +48,67 @@
     .map(x => x.published_at).sort()[0] || j.published_at || '';
   const ytOf = j => (j.publications || []).find(x => x.platform === 'youtube' && x.status === 'published' && x.remote_id);
 
+  // Plain-Turkish reason for a failed attempt or an idle worker (the raw reasons are English engineering text).
+  const whyTr = r => {
+    r = String(r || '').toLowerCase();
+    if (!r) return '';
+    if (r.includes('fact-check') || r.includes('fact check')) return 'Bilgi kontrolünden geçemedi';
+    if (r.includes('readable source')) return 'Yeterli kaynak bulunamadı';
+    if (r.includes('storyboard invalid') || r.includes('invalid')) return 'Senaryo kurallara uymadı';
+    if (r.includes('month cap')) return "Bu ayın Claude bütçesi (4 $) doldu";
+    if (r.includes('cap')) return 'Video başı bütçe sınırına takıldı';
+    if (r.includes('no_fit') || r.includes('does not fit')) return 'Konu mevcut çizimlerle anlatılamadı';
+    if (r.includes('videos waiting')) return 'Stok dolu, yeni videoya gerek yok';
+    if (r.includes('daily limit')) return 'Günlük video sayısına ulaşıldı';
+    if (r.includes('failed') && r.includes('today')) return 'Araştırma konularında bugün çok deneme başarısız oldu; yarın tekrar dener (senin konuların bundan etkilenmez)';
+    if (r.includes('no drawable topic') || r.includes('no unused')) return 'Üretilecek konu kalmadı → "Konu ekle"';
+    if (r.includes('quality') || r.includes('qa')) return 'Kalite kontrolünde elendi';
+    return 'Teknik bir sorun';
+  };
+  const ago = ts => {
+    const t = typeof ts === 'number' ? ts * 1000 : Date.parse(ts);
+    if (!t) return '';
+    const m = Math.round((Date.now() - t) / 60000);
+    return m < 1 ? 'az önce' : m < 60 ? `${m} dk önce` : m < 1440 ? `${Math.round(m / 60)} saat önce` : `${Math.round(m / 1440)} gün önce`;
+  };
+
+  function factoryBox(p, tp, light, pendingN, poolN, credit) {
+    const w = p.worker || {};
+    const act = (p.active || [])[0];
+    let now;
+    if (act) {
+      const step = (act.steps || []).find(s => s.state === 'running') || (act.steps || []).find(s => s.state === 'pending') || {};
+      const eta = act.eta_seconds ? ` · yaklaşık ${Math.max(1, Math.round(act.eta_seconds / 60))} dk kaldı` : '';
+      now = `🎬 <b>Şu an video yapıyor:</b> ${e(act.title)}<br>Adım: <b>${e(step.label || 'hazırlanıyor')}</b> · %${act.overall || 0} bitti${eta}`
+        + `<div style="height:8px;border-radius:6px;background:rgba(255,255,255,.1);margin-top:6px"><div style="height:8px;border-radius:6px;background:#50e196;width:${Math.min(100, act.overall || 0)}%"></div></div>`;
+    } else if (w.state === 'producing') now = `🎬 <b>Şu an video yapıyor:</b> ${e(w.topic || '')}`;
+    else if (w.state === 'drawing') now = '🎨 <b>Şu an bir çizimin önizleme videosunu hazırlıyor.</b>';
+    else if (w.state === 'revising') now = '✏️ <b>Şu an istediğin düzeltmeyi yapıyor.</b>';
+    else if (w.state === 'error') now = `🔴 <b>Bir hata oldu:</b> ${e(whyTr(w.reason))}. Birkaç dakika sonra kendisi tekrar dener.`;
+    else now = `⏸ <b>Şu an bekliyor:</b> ${e(whyTr(w.reason) || 'yeni iş yok')}. En geç 10 dakikada bir tekrar bakar.`;
+    const q = tp.queue || [], done = tp.done || [];
+    const cnt = (arr, ss) => arr.filter(t => ss.includes(t.state)).length;
+    const topics = `Sırada <b>${cnt(q, ['pending'])}</b> · yapılıyor <b>${cnt(q, ['producing'])}</b> · çizim bekliyor <b>${cnt(q, ['needs_family'])}</b>`
+      + ` · videosu çıktı <b>${cnt(done, ['ready_for_review', 'approved', 'published'])}</b> · üretilemedi <b>${cnt(done, ['failed', 'rejected_auto'])}</b>`;
+    const recent = (p.recent || []).slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 5).map(r => {
+      const okRes = r.result && !['failed', 'error', 'rejected_auto'].includes(r.result);
+      const mark = r.result ? (okRes ? '✅' : '❌') : '⏳';
+      const why = r.result && !okRes ? ` — <span style="opacity:.75">${e(whyTr(r.reason))}</span>` : (r.result_label ? ` — ${e(r.result_label)}` : '');
+      return `<li>${mark} ${e(r.title)}${why} <span style="opacity:.55">(${ago(r.updated)})</span></li>`;
+    }).join('');
+    const next = (p.next_topics || []).slice(0, 3).map(t => `<li>${e(t.topic)}</li>`).join('');
+    const api = p.api || {};
+    const money = api.month_cap ? `Bu ay harcanan: <b>$${Number(api.spent_month || 0).toFixed(2)}</b> / $${api.month_cap}` : '';
+    return `<div class="sh-box"><div class="sh-boxt">${light} Fabrika şu an ne yapıyor?</div>`
+      + `<p class="sh-status" style="margin:6px 0">${now}</p>`
+      + `<p class="sh-line" style="opacity:.6;margin:0">Son haber: ${ago(w.updated) || '—'}</p>`
+      + `<p class="sh-line">📋 <b>Senin konuların:</b> ${topics}</p>`
+      + `<p class="sh-line">🎬 Onayını bekleyen video: <b>${pendingN}</b> · 📅 Onaylanmış, yayın sırasında: <b>${poolN}</b></p>`
+      + (next ? `<details><summary class="sh-line" style="cursor:pointer">⏭ Sıradaki konular</summary><ol class="sh-todo">${next}</ol></details>` : '')
+      + (recent ? `<details open><summary class="sh-line" style="cursor:pointer">🕘 Son denemeler</summary><ul class="sh-todo" style="list-style:none;padding-left:4px">${recent}</ul></details>` : '')
+      + `<p class="sh-line" style="opacity:.75">${money}${money && credit ? ' · ' : ''}${credit ? '💳 ' + e(credit) : ''}</p></div>`;
+  }
+
   async function home() {
     mode = 'home';
     const [p, pending, pool, pub, dw, tp, yt] = await Promise.all([api('/api/studio/progress'), api('/api/jobs?view=pending'),
@@ -74,8 +135,7 @@
       [dw.waiting.length > 0 && dwReady === 0, `🎨 <b>${dw.waiting.length} konu</b> çizimi olmadığı için bekliyor → "Çizim ekle"`],
     ].filter(x => x[0]).map(x => `<li>${x[1]}</li>`).join('');
     root().innerHTML = `<div class="sh-hello">Merhaba 👋</div>`
-      + `<div class="sh-box"><div class="sh-boxt">${light} Fabrika şu an</div><p class="sh-status" style="margin:4px 0 0">${e(p.headline)}</p>`
-      + `<p class="sh-line">Üretime hazır konu: <b>${ready}</b> · Onayını bekleyen video: <b>${pending.length}</b> · Yayın sırasında: <b>${pool.length}</b>${credit ? ' · 💳 ' + e(credit) : ''}</p></div>`
+      + factoryBox(p, tp, light, pending.length, pool.length, credit)
       + `<div class="sh-box"><div class="sh-boxt">✅ Senin yapman gerekenler</div>`
       + (todo ? `<ol class="sh-todo">${todo}</ol>` : `<p class="sh-status" style="margin:4px 0 0">Şu an yapman gereken bir şey yok. Fabrika kendi kendine çalışıyor. 🎉</p>`)
       + `</div>`

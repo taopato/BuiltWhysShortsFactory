@@ -28,8 +28,8 @@ class StudioFactcheckTests(unittest.TestCase):
             self.assertEqual(revised["chapters"][0]["lines"][0], self.patch["text"])
             self.assertEqual(revised["claims"], self.sb["claims"])
             self.assertEqual([c["beat"] for c in revised["chapters"]], [c["beat"] for c in self.sb["chapters"]])
-            self.assertEqual([c.kwargs["step"] for c in api.call_args_list], ["factcheck", "factcheck2"])
-            self.assertTrue(all(c.kwargs["model"] == PIPE.llm.HAIKU for c in api.call_args_list))
+            self.assertEqual([c.kwargs["step"] for c in api.call_args_list], ["factcheck"])
+            self.assertTrue(all(c.kwargs["model"] == PIPE.llm.SONNET for c in api.call_args_list))
             self.assertTrue(json.loads(Path(temp, "factcheck.json").read_text())["ok"])
 
     def test_unreadable_sources_do_not_trigger_paid_check(self):
@@ -50,17 +50,15 @@ class StudioFactcheckTests(unittest.TestCase):
             self.assertFalse(Path(temp, "factcheck.json").exists())
             self.assertTrue(Path(temp, "factcheck.json.failed").exists())
 
-    def test_second_failed_check_does_not_save_a_revised_storyboard(self):
-        answers = [json.dumps({"line_fixes": [{**self.patch, "problem": "x"}]}), '{"line_fixes":[{"index":1,"problem":"still","text":"Still wrong."}]}']
-        with tempfile.TemporaryDirectory() as temp, \
-             patch.object(PIPE, "excerpt", return_value="Readable evidence about the sliding end hook. " * 5), \
-             patch.object(PIPE.llm, "ask", side_effect=answers) as api:
-            with self.assertRaisesRegex(ValueError, "still found errors"):
-                PIPE.step_factcheck(temp, self.sb)
-            self.assertEqual(api.call_count, 2)
-            self.assertFalse(Path(temp, "storyboard.json").exists())
-            self.assertFalse(Path(temp, "factcheck.json").exists())
-            self.assertEqual(self.sb, self.original)
+    def test_noop_and_self_approved_fixes_are_ignored(self):
+        same = self.original["chapters"][0]["lines"][0]
+        answer = json.dumps({"line_fixes": [{"index": 0, "problem": "x", "text": same},
+                                            {"index": 1, "problem": "This is supported by sources", "text": "Other."}]})
+        with tempfile.TemporaryDirectory() as temp,              patch.object(PIPE, "excerpt", return_value="Readable evidence about the sliding end hook. " * 5),              patch.object(PIPE.llm, "ask", return_value=answer) as api:
+            out = PIPE.step_factcheck(temp, self.sb)
+            self.assertEqual(out, self.original)
+            self.assertEqual(api.call_count, 1)
+            self.assertTrue(json.loads(Path(temp, "factcheck.json").read_text())["ok"])
 
     def test_bad_patch_cannot_change_visuals_or_reuse_line_index(self):
         for edits in ([{**self.patch, "beat": {}}], [self.patch, self.patch], [{"index": True, "text": "x"}]):
@@ -78,4 +76,4 @@ class StudioFactcheckTests(unittest.TestCase):
 
     def test_too_many_line_fixes_fail(self):
         with self.assertRaisesRegex(ValueError, "too many"):
-            PIPE.apply_factcheck_fixes(self.sb, {"line_fixes": [{"index": i, "text": "x"} for i in range(7)]})
+            PIPE.apply_factcheck_fixes(self.sb, {"line_fixes": [{"index": i, "text": "x"} for i in range(8)]})

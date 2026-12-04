@@ -20,7 +20,8 @@ LEDGER = os.environ.get("BW_USAGE_LOG", "/data/storage/studio/api_usage.jsonl")
 CAPS = {"month": min(4.00, float(os.environ.get("BW_MONTH_CAP", "4.00"))),
         # no real daily cap: the owner may load 20-30 topics at once; the month cap still protects the prepaid pack
         "day": min(4.00, float(os.environ.get("BW_DAY_CAP", "4.00"))),
-        "video": min(0.06, float(os.environ.get("BW_VIDEO_CAP", "0.06")))}
+        # owner approved 0.15 on 2026-12-04: grounding + fact-check fixes + a second repair; typical cost ~0.05-0.08
+        "video": min(0.15, float(os.environ.get("BW_VIDEO_CAP", "0.15")))}
 
 
 class BudgetStop(Exception):
